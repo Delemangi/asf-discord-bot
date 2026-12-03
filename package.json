@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "discord-api-types": "^0.38.60",
+    "discord-api-types": "^0.38.62",
     "discord.js": "^14.28.1",
     "rimraf": "^6.1.4",
     "winston": "^3.19.0",
