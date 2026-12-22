@@ -20,6 +20,20 @@ client.once('clientReady', () => {
   logger.info('Bot is ready');
 });
 
+const shutdown = async (signal: string) => {
+  logger.info(`Received ${signal}, shutting down`);
+
+  try {
+    await client.destroy();
+  } finally {
+    // eslint-disable-next-line n/no-process-exit, unicorn/no-process-exit -- The ASF log stream and its timers would otherwise keep the process alive.
+    process.exit();
+  }
+};
+
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);
+
 try {
   await client.login(configuration('token'));
 

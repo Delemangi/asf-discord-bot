@@ -19,4 +19,4 @@ RUN mkdir -p logs && chown node:node logs
 
 USER node
 
-CMD [ "npm", "run", "start" ]
+CMD [ "node", "dist/main.js" ]
