@@ -894,36 +894,66 @@ test('simple commands return every line of a multi-bot response', async () => {
   assert.deepEqual(replies, [response]);
 });
 
-test('oa only lists accounts the user may access', async () => {
+test('oa groups the owners by game and reports unchecked accounts', async () => {
   const replies: string[] = [];
-  type OaModule = { execute: (interaction: unknown) => Promise<void> };
-  const { execute } = loadModule('oa', {
-    '../utils/asf.js': {
-      checkASFPermissions: (user: string, account: string) =>
-        user === 'user' && account === 'a',
-      sendASFRequest: () =>
-        Promise.resolve(
-          [
-            '<a> Owned already: app/10 | Game',
-            '<b> Owned already: app/10 | Game',
-            '<ASF> 2/2 bots already own game app/10 | Game.',
-          ].join('\r\n'),
-        ),
-    },
-    '../utils/printing.js': {
-      longReplyToInteraction: (_interaction: unknown, message: string) => {
-        replies.push(message);
-        return Promise.resolve();
+  const search = async (lines: string[], bots: string[]) => {
+    type OaModule = { execute: (interaction: unknown) => Promise<void> };
+    const { execute } = loadModule(
+      'oa',
+      {
+        '../utils/asf.js': {
+          checkASFPermissions: (_user: string, account: string) =>
+            account !== 'denied',
+          sendASFRequest: () => Promise.resolve(lines.join('\r\n')),
+        },
+        '../utils/bots.js': { getBotNames: () => Promise.resolve(bots) },
+        '../utils/printing.js': {
+          longReplyToInteraction: (_interaction: unknown, message: string) => {
+            replies.push(message);
+            return Promise.resolve();
+          },
+        },
+        '../utils/strings.js': { getDescription: (key: string) => key },
+        'discord.js': { SlashCommandBuilder },
       },
-    },
-    '../utils/strings.js': { getDescription: (key: string) => key },
-    'discord.js': { SlashCommandBuilder },
-  }) as OaModule;
-  await execute({
-    options: { getString: () => 'Game' },
-    user: { id: 'user' },
-  });
-  assert.deepEqual(replies, [
-    '<a> Owned already: app/10 | Game\n<ASF> Found 1 matches.',
-  ]);
+      { Map, Set },
+    ) as OaModule;
+    await execute({
+      options: { getString: () => 'Game' },
+      user: { id: 'user' },
+    });
+    return replies.pop();
+  };
+
+  assert.equal(
+    await search(
+      [
+        '<a> Owned already: app/10',
+        '<b> Owned already: app/10 | Game | Two',
+        '<b> Owned already: sub/5',
+        '<c> Not owned yet: app/10',
+        '<denied> Owned already: app/10 | Game | Two',
+        '<ASF> 3/4 bots already own game app/10 | Game | Two.',
+      ],
+      ['a', 'b', 'c', 'denied', 'offline'],
+    ),
+    [
+      'app/10 | Game | Two (2)',
+      'a, b',
+      '',
+      'sub/5 (1)',
+      'b',
+      '',
+      '<ASF> Found 3 matches.',
+      '<ASF> Accounts that are offline and were not checked: 1.',
+    ].join('\n'),
+  );
+  assert.equal(
+    await search(['<a> Not owned yet: app/10'], ['a']),
+    '<ASF> Found no matches.',
+  );
+  assert.equal(
+    await search(['<a> This bot instance is not connected!'], []),
+    '<ASF> Found no matches.',
+  );
 });
