@@ -1,6 +1,6 @@
 # ArchiSteamFarm Discord Bot
 
-Discord bot for [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm), powered by [discord.js](https://github.com/discordjs/discord.js) 14. Requires Node.js 22 or 24.
+Discord bot for [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm), powered by [discord.js](https://github.com/discordjs/discord.js) 14. Requires Node.js 26 or later.
 
 This bot is intended to be ran alongside ArchiSteamFarm, and will allow the user to manage ASF from Discord.
 
@@ -36,6 +36,40 @@ ASF's port 1242 is only published on `127.0.0.1`. Change the port mapping in the
 ### Note
 
 The bot registers its application commands when it starts, if they have changed. You can also do it manually with `npm run command:register`. Conversely, `npm run command:unregister` removes all commands until the next start.
+
+## Commands
+
+| Command | Description |
+| --- | --- |
+| `/2fa` | Get bots' 2FA |
+| `/2fafinalize` | Finalize bots' 2FA |
+| `/2fainit` | Initialize bots' 2FA |
+| `/2fano` | Deny bots' confirmations |
+| `/2faok` | Confirm bots' confirmations |
+| `/addlicense` | Activate licenses on bots |
+| `/asf` | Call any ASF command |
+| `/balance` | Get bots' wallet balance |
+| `/farm` | Restart idling on bots |
+| `/inventory` | Get bots' inventory summary |
+| `/level` | Get bots' level |
+| `/load` | Reload settings |
+| `/nickname` | Change bot's nickname |
+| `/oa` | Get bots that own an app or sub |
+| `/owns` | Check if bots own games |
+| `/pause` | Pause idling on bots |
+| `/permissions` | Get a user's permissions |
+| `/play` | Play games on bots |
+| `/points` | Get bots' points in Steam store |
+| `/privacy` | Set bots' privacy settings |
+| `/redeem` | Redeem CD keys on bots |
+| `/reset` | Stop playing games on bots |
+| `/resume` | Resume idling on bots |
+| `/sa` | Get status of all bots |
+| `/start` | Start bots |
+| `/status` | Get status of bots |
+| `/stop` | Stop bots |
+| `/transfer` | Transfer items between bots |
+| `/unpack` | Unpack booster packs on bots |
 
 ## Configuration
 
