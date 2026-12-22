@@ -1,6 +1,7 @@
 import { type ChatInputCommandInteraction, type Interaction } from 'discord.js';
 
 import { getErrorMessage } from './asf.js';
+import { handleAutocomplete } from './autocomplete.js';
 import { getCommand } from './commands.js';
 import { logger } from './logger.js';
 import { longReplyToInteraction } from './printing.js';
@@ -17,6 +18,11 @@ const describeInteraction = (interaction: ChatInputCommandInteraction) => {
 };
 
 export const handleInteraction = async (interaction: Interaction) => {
+  if (interaction.isAutocomplete()) {
+    await handleAutocomplete(interaction);
+    return;
+  }
+
   if (!interaction.isChatInputCommand()) {
     return;
   }

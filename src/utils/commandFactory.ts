@@ -12,7 +12,11 @@ export const createSimpleASFCommand = (commandName: string) => {
     .setName(commandName)
     .setDescription(getDescription(commandName))
     .addStringOption((option) =>
-      option.setName('accounts').setDescription('Accounts').setRequired(true),
+      option
+        .setName('accounts')
+        .setDescription('Accounts')
+        .setRequired(true)
+        .setAutocomplete(true),
     );
 
   const execute = async (interaction: ChatInputCommandInteraction) => {

@@ -48,7 +48,7 @@ export const getErrorMessage = (error: unknown) =>
 const formatAccountMessage = (account: string, message: string) =>
   account === '' ? message : `<${account}> ${message}`;
 
-const isRejected = (status: number) => status === 401 || status === 403;
+export const isRejected = (status: number) => status === 401 || status === 403;
 
 const getFailureString = (errorName: string) => {
   switch (errorName) {

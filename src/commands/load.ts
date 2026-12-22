@@ -3,6 +3,7 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 
+import { clearBotNames } from '../utils/bots.js';
 import { configuration, reloadConfig } from '../utils/config.js';
 import { shortReplyToInteraction } from '../utils/printing.js';
 import { getDescription, getString } from '../utils/strings.js';
@@ -24,6 +25,7 @@ export const execute = async (interaction: ChatInputCommandInteraction) => {
   }
 
   await reloadConfig();
+  clearBotNames();
   refreshWS();
   await shortReplyToInteraction(interaction, 'Settings have been reloaded.');
 };

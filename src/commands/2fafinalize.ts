@@ -13,7 +13,11 @@ export const data = new SlashCommandBuilder()
   .setName(commandName)
   .setDescription(getDescription(commandName))
   .addStringOption((option) =>
-    option.setName('account').setDescription('Account').setRequired(true),
+    option
+      .setName('account')
+      .setDescription('Account')
+      .setRequired(true)
+      .setAutocomplete(true),
   )
   .addStringOption((option) =>
     option.setName('code').setDescription('2FA Code').setRequired(true),

@@ -1,4 +1,5 @@
 const strings: Record<string, string> = {
+  appWithoutContext: 'The app and context must be given together.',
   asfNoResult: 'ASF returned no result.',
   asfRejected:
     'ASF rejected the password of the bot, or has temporarily blocked it.',
@@ -24,10 +25,13 @@ const descriptions: Record<string, string> = {
   asf: 'Call any ASF command',
   balance: "Get bots' wallet balance",
   farm: 'Restart idling on bots',
+  inventory: "Get bots' inventory summary",
   level: "Get bots' level",
   load: 'Reload settings',
   nickname: "Change bot's nickname",
   oa: 'ASF: Get bots that own an app or sub',
+  owns: 'Check if bots own games',
+  pause: 'Pause idling on bots',
   permissions: "Get a user's permissions",
   play: 'Play games on bots',
   points: "Get bots' points in Steam store",
@@ -40,6 +44,7 @@ const descriptions: Record<string, string> = {
   status: 'Get status of bots',
   stop: 'Stop bots',
   transfer: 'Transfer items between bots',
+  unpack: 'Unpack booster packs on bots',
 };
 
 export const getString = (name: string) =>
