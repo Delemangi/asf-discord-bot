@@ -4,6 +4,7 @@ import {
 } from 'discord.js';
 
 import { sendPrivilegedASFRequest } from '../utils/asf.js';
+import { confirmAction } from '../utils/confirmation.js';
 import { longReplyToInteraction } from '../utils/printing.js';
 import { getDescription, getString } from '../utils/strings.js';
 
@@ -41,6 +42,17 @@ export const execute = async (interaction: ChatInputCommandInteraction) => {
 
   if ((app === null) !== (context === null)) {
     await longReplyToInteraction(interaction, getString('appWithoutContext'));
+    return;
+  }
+
+  if (
+    app === null &&
+    !(await confirmAction(
+      interaction,
+      getString('confirmTransfer'),
+      `To: ${target}\nFrom: ${accounts}`,
+    ))
+  ) {
     return;
   }
 

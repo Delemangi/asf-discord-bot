@@ -5,6 +5,13 @@ const strings: Record<string, string> = {
     'ASF rejected the password of the bot, or has temporarily blocked it.',
   asfTimeout: 'ASF did not respond in time.',
   asfUnreachable: 'ASF is unreachable.',
+  cancel: 'Cancel',
+  cancelled: 'Cancelled, nothing was sent to ASF.',
+  confirm: 'Confirm',
+  confirmed: 'Confirmed, waiting for ASF...',
+  confirmTransfer:
+    'This will transfer **all items** of every type that ASF is configured to transfer:',
+  confirmUnpack: 'This will open **all booster packs** on these accounts:',
   emptyMessage: 'Received an empty message. Perhaps you should report it.',
   error:
     'An error occurred while executing the command. Perhaps you should report it.',
