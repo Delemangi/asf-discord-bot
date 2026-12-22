@@ -611,7 +611,18 @@ test('ASF URLs keep the configured transport security', () => {
 const invalidAddressPattern = /Invalid ASF address/u;
 
 test('invalid ASF addresses are rejected', () => {
-  for (const address of ['', 'https://', 'asf:port', 'asf:1242#a', '/asf']) {
+  for (const address of [
+    '',
+    'https://',
+    'asf:port',
+    'asf:1242#a',
+    '/asf',
+    'asf?a',
+    'user:password@asf',
+    'file://asf',
+    'https://https://asf',
+    'https:/asf',
+  ]) {
     assert.throws(() => loadURLs(address), invalidAddressPattern, address);
   }
 

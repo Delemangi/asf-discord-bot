@@ -2,8 +2,9 @@ import { z } from 'zod';
 
 export const ASFProtocolPattern = /^(?:https?|wss?):\/\//iu;
 
-// WebSocket addresses cannot contain a fragment.
-const addressPattern = /^[^#/?][^#]*$/u;
+// Only a host, port and path can be used, so logins, queries, fragments and
+// other protocols are not allowed.
+const addressPattern = /^(?!.*:\/)[^#/?@][^#?@]*$/u;
 
 const isValidAddress = (value: string) => {
   const address = value.replace(ASFProtocolPattern, '');
