@@ -68,7 +68,7 @@ The minimum required config properties for `config.json` are:
 
 It's also highly recommended to set a password for ASF, especially if you are running it outside a Docker container.
 
-The `ASFLogChannels` property should be a list of IDs of channels where the bot should send the ASF log.
+The `ASFLogChannels` property should be a list of IDs of channels where the bot should send the ASF log. Leave it empty to not connect to the ASF log at all.
 
 The `ASFPermissions` property should be an object whose keys are user IDs and values are lists of accounts or groups of accounts. See `groups.json` for more information.
 

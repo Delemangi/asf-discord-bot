@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { z } from 'zod';
 
+import { asfResponseSchema } from '../src/types/AsfResponse.js';
 import { configSchema } from '../src/types/Config.js';
 
 const sources = {
@@ -254,6 +255,66 @@ test('ASF requests preserve account order, permissions, empty-account skipping, 
   );
 });
 
+test('ASF rejections, error messages, and empty results are reported to the user', async () => {
+  const logs: string[] = [];
+  let response = new Response();
+  type AsfModule = {
+    executeASFCommand: (
+      interaction: unknown,
+      command: string,
+      args: string[],
+    ) => Promise<string>;
+    sendPrivilegedASFRequest: (
+      interaction: unknown,
+      command: string,
+      options: { args: string },
+    ) => Promise<string>;
+  };
+  const { executeASFCommand, sendPrivilegedASFRequest } = loadModule(
+    'asf',
+    {
+      '../types/AsfResponse.js': { asfResponseSchema },
+      './config.js': {
+        configuration: (key: string) =>
+          key === 'ASFPermissions' ? { user: ['[all]'] } : 'unused',
+        getASFURL: () => 'offline',
+      },
+      './logger.js': {
+        logger: {
+          error: (message: string) => {
+            logs.push(message);
+          },
+        },
+      },
+      './strings.js': { getString: (key: string) => key },
+      'node:util': { inspect },
+    },
+    { AbortSignal, Error, fetch: () => Promise.resolve(response) },
+  ) as AsfModule;
+  const interaction = { user: { id: 'user' } };
+  const send = (body: string, status: number) => {
+    response = new Response(body, { status });
+    return sendPrivilegedASFRequest(interaction, 'status', { args: 'a' });
+  };
+
+  assert.equal(await send('', 401), '<a> asfRejected');
+  assert.equal(await send('{"StatusCode":403}', 403), '<a> asfRejected');
+  assert.equal(
+    await send('{"Message":"No bots are defined!","Success":false}', 400),
+    '<a> No bots are defined!',
+  );
+  assert.equal(await send('<html>', 502), '<a> error');
+  assert.ok(logs.at(-1)?.includes('502'));
+
+  const empty = '{"Message":"Failed!","Result":null,"Success":false}';
+  assert.equal(await send(empty, 200), '<a> asfNoResult');
+  response = new Response(empty);
+  assert.equal(
+    await executeASFCommand(interaction, 'oa', ['game']),
+    'asfNoResult',
+  );
+});
+
 test('transfer targets are checked against current permissions for every request', async () => {
   const requests: string[] = [];
   const permissions = { user: ['a', 'b', 'Main Bot'] };
@@ -317,13 +378,14 @@ test('websocket pump drains batches sequentially, isolates channel failures, and
   const stop = new Error('stop after two batches');
   let delays = 0;
   let password = 'old';
+  let channels = ['first', 'second'];
+  const sockets: Array<{ readyState: number }> = [];
   let connections = 0;
   let terminated = 0;
   const terminate = () => {
     terminated++;
   };
   type WsModule = {
-    initializeWS: () => void;
     refreshWS: () => void;
     sendASFLogs: () => Promise<void>;
   };
@@ -335,7 +397,7 @@ test('websocket pump drains batches sequentially, isolates channel failures, and
       },
       './config.js': {
         configuration: (key: string) =>
-          key === 'ASFLogChannels' ? ['first', 'second'] : password,
+          key === 'ASFLogChannels' ? channels : password,
         getASFURL: () => 'offline',
       },
       './logger.js': {
@@ -369,10 +431,15 @@ test('websocket pump drains batches sequentially, isolates channel failures, and
       'node:util': { inspect },
       ws: {
         WebSocket: class {
+          static readonly CLOSED = 3;
+
+          readyState = 1;
+
           terminate = terminate;
 
           constructor() {
             connections++;
+            sockets.push(this);
           }
 
           on(name: string, handler: (value: unknown) => void) {
@@ -391,7 +458,7 @@ test('websocket pump drains batches sequentially, isolates channel failures, and
       },
     },
   ) as WsModule;
-  ws.initializeWS();
+  ws.refreshWS();
   emit('message', Buffer.from('{"Result":"initial"}'));
   emit('close', 1_000);
   await assert.rejects(ws.sendASFLogs(), (error: unknown) => error === stop);
@@ -425,6 +492,28 @@ test('websocket pump drains batches sequentially, isolates channel failures, and
   events.length = 0;
   closePrevious?.(1_006);
   assert.deepEqual(events, [], 'A replaced connection must not reconnect');
+
+  emit('error', new Error('Unexpected server response: 401'));
+  emit('close', 1_006);
+  assert.deepEqual(
+    events,
+    ['error', 'error', 'reconnect:1800000'],
+    'A rejected password must not be retried until ASF blocks the bot',
+  );
+  const current = sockets.at(-1);
+  assert.ok(current);
+  current.readyState = 3;
+  ws.refreshWS();
+  assert.equal(connections, 3, 'A reload must retry a closed connection');
+
+  channels = [];
+  ws.refreshWS();
+  assert.deepEqual([connections, terminated], [3, 3]);
+  events.length = 0;
+  handlers.get('close')?.(1_006);
+  ws.refreshWS();
+  assert.equal(connections, 3, 'No channels means no connection');
+  assert.deepEqual(events, []);
 });
 
 test('a failed error reply is contained and the original error is logged first', async () => {

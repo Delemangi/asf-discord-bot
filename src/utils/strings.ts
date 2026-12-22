@@ -1,4 +1,7 @@
 const strings: Record<string, string> = {
+  asfNoResult: 'ASF returned no result.',
+  asfRejected:
+    'ASF rejected the password of the bot, or has temporarily blocked it.',
   asfTimeout: 'ASF did not respond in time.',
   asfUnreachable: 'ASF is unreachable.',
   emptyMessage: 'Received an empty message. Perhaps you should report it.',

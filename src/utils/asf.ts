@@ -44,6 +44,8 @@ export const getErrorMessage = (error: unknown) =>
 const formatAccountMessage = (account: string, message: string) =>
   account === '' ? message : `<${account}> ${message}`;
 
+const isRejected = (status: number) => status === 401 || status === 403;
+
 const getFailureString = (errorName: string) => {
   switch (errorName) {
     case 'SyntaxError':
@@ -54,6 +56,19 @@ const getFailureString = (errorName: string) => {
 
     default:
       return getString('asfUnreachable');
+  }
+};
+
+const readBody = async (result: Response): Promise<unknown> => {
+  try {
+    return await result.json();
+  } catch (error) {
+    // Error responses are not guaranteed to have a JSON body.
+    if (result.ok) {
+      throw error;
+    }
+
+    return undefined;
   }
 };
 
@@ -78,7 +93,7 @@ export const sendASFRequest = async (
 
   try {
     result = await fetch(getASFURL('http', commandEndpoint), settings);
-    body = result.ok ? await result.json() : undefined;
+    body = await readBody(result);
   } catch (error) {
     const { cause, name } =
       error instanceof Error ? error : new Error(String(error));
@@ -96,10 +111,16 @@ export const sendASFRequest = async (
       `${description} failed: ${result.status} ${result.statusText}`,
     );
 
-    throw new ASFRequestError(getString('error'));
+    if (isRejected(result.status)) {
+      throw new ASFRequestError(getString('asfRejected'));
+    }
+
+    const { data } = asfResponseSchema.safeParse(body);
+
+    throw new ASFRequestError(data?.Message ?? getString('error'));
   }
 
-  return asfResponseSchema.parse(body).Result;
+  return asfResponseSchema.parse(body).Result ?? '';
 };
 
 type AccountRequestOptions = {
@@ -138,11 +159,15 @@ const sendAccountRequest = async (
   }
 
   try {
-    return await sendASFRequest(
+    const result = await sendASFRequest(
       interaction,
       command,
       requestArgs.join(' ').trim(),
     );
+
+    return result === ''
+      ? formatAccountMessage(resolved, getString('asfNoResult'))
+      : result;
   } catch (error) {
     if (!(error instanceof ASFRequestError)) {
       logger.error(
@@ -202,10 +227,15 @@ export const executeASFCommand = async (
   interaction: ChatInputCommandInteraction,
   command: string,
   args: string[],
-) =>
-  checkASFPermissions(interaction.user.id)
-    ? sendASFRequest(interaction, command, args.join(' '))
-    : getString('noCommandPermission');
+) => {
+  if (!checkASFPermissions(interaction.user.id)) {
+    return getString('noCommandPermission');
+  }
+
+  const result = await sendASFRequest(interaction, command, args.join(' '));
+
+  return result === '' ? getString('asfNoResult') : result;
+};
 
 export const permissionsCommand = (user: User) => {
   const permissions = configuration('ASFPermissions')[user.id];

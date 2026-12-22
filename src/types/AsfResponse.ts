@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 export const asfResponseSchema = z.object({
-  Message: z.string(),
-  Result: z.string(),
+  Message: z.string().nullish(),
+  Result: z.string().nullish(),
   Success: z.boolean(),
 });
 

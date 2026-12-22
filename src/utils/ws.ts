@@ -10,14 +10,21 @@ import { printLog } from './printing.js';
 const endpoint = '/api/nlog';
 const buffer: string[] = [];
 
+const reconnectDelay = 10_000;
+
+// ASF blocks an address for up to an hour after five rejected attempts, and the
+// block also applies to commands.
+const rejectedReconnectDelay = 30 * 60_000;
+const rejectedPattern = /^Unexpected server response: 40[13]$/u;
+
 type Connection = { password: string; url: string; ws: WebSocket };
 
 const state: {
-  connection?: Connection;
+  connection: Connection | undefined;
   reconnectTimer?: ReturnType<typeof setTimeout>;
-} = {};
+} = { connection: undefined };
 
-export const initializeWS = () => {
+const connect = (reconnect: () => void) => {
   const password = configuration('ASFPassword');
   const url = getASFURL('ws', endpoint);
   const ws = new WebSocket(url, {
@@ -31,18 +38,29 @@ export const initializeWS = () => {
   clearTimeout(state.reconnectTimer);
   state.connection = { password, url, ws };
 
+  let delay = reconnectDelay;
+
   ws.on('message', (data: Buffer) => {
     try {
       const json = asfResponseSchema.parse(JSON.parse(data.toString('utf8')));
-      buffer.push(json.Result);
+
+      if (json.Result) {
+        buffer.push(json.Result);
+      }
     } catch (error) {
       logger.error(`Received an invalid WS message\n${error}`);
     }
   });
   ws.on('error', (error) => {
-    if (state.connection?.ws === ws) {
-      logger.error(`Encountered WS error\n${inspect(error)}`);
+    if (state.connection?.ws !== ws) {
+      return;
     }
+
+    if (rejectedPattern.test(error.message)) {
+      delay = rejectedReconnectDelay;
+    }
+
+    logger.error(`Encountered WS error\n${inspect(error)}`);
   });
   ws.on('close', (code) => {
     // A replaced connection must not trigger another reconnect.
@@ -50,23 +68,41 @@ export const initializeWS = () => {
       return;
     }
 
-    logger.error(`The WS connection was closed\n${code}`);
+    logger.error(
+      `The WS connection was closed, reconnecting in ${delay / 1_000} seconds\n${code}`,
+    );
 
-    state.reconnectTimer = setTimeout(initializeWS, 10_000);
+    state.reconnectTimer = setTimeout(reconnect, delay);
   });
 
   previous?.terminate();
 };
 
+const disconnect = () => {
+  const previous = state.connection?.ws;
+
+  clearTimeout(state.reconnectTimer);
+  state.connection = undefined;
+  buffer.length = 0;
+  previous?.terminate();
+};
+
+// Connects, reconnects or disconnects, depending on the current settings.
 export const refreshWS = () => {
+  if (configuration('ASFLogChannels').length === 0) {
+    disconnect();
+    return;
+  }
+
   const { connection } = state;
 
   if (
-    connection !== undefined &&
-    (connection.password !== configuration('ASFPassword') ||
-      connection.url !== getASFURL('ws', endpoint))
+    connection === undefined ||
+    connection.ws.readyState === WebSocket.CLOSED ||
+    connection.password !== configuration('ASFPassword') ||
+    connection.url !== getASFURL('ws', endpoint)
   ) {
-    initializeWS();
+    connect(refreshWS);
   }
 };
 
