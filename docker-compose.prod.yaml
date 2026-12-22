@@ -6,7 +6,7 @@ services:
     labels:
       - 'com.centurylinklabs.watchtower.enable=false'
     ports:
-      - 1242:1242
+      - 127.0.0.1:1242:1242
     restart: unless-stopped
     volumes:
       - ./ASF/config:/app/config
@@ -16,7 +16,7 @@ services:
     container_name: asf-bot
     depends_on:
       - asf
-    image: delemangi/asf-discord-bot:latest
+    image: ghcr.io/delemangi/asf-discord-bot:latest
     restart: unless-stopped
     volumes:
       - ./config:/app/config

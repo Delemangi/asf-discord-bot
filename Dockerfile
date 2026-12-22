@@ -15,4 +15,8 @@ RUN npm ci --omit=dev --ignore-scripts
 
 COPY --from=build /app/dist ./dist
 
+RUN mkdir -p logs && chown node:node logs
+
+USER node
+
 CMD [ "npm", "run", "start" ]

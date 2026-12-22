@@ -13,3 +13,8 @@ config
 
 # SonarCloud
 .sonarcloud.properties
+
+# Secrets and local data
+.env
+.git
+ASF

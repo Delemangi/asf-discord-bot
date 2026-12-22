@@ -6,7 +6,7 @@ services:
     labels:
       - 'com.centurylinklabs.watchtower.enable=false'
     ports:
-      - 1242:1242
+      - 127.0.0.1:1242:1242
     restart: unless-stopped
     volumes:
       - ./ASF/config:/app/config
