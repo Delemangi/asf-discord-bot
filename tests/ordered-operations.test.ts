@@ -128,6 +128,9 @@ test('ASF requests preserve account order, permissions, empty-account skipping, 
   const requests: string[] = [];
   let active = 0;
   const logs: string[] = [];
+  let now = 0;
+  let requestDuration = 0;
+  let bodyFailure: Error | undefined;
   let failure: Error | undefined;
   type AsfModule = {
     getErrorMessage: (error: unknown) => string;
@@ -139,7 +142,7 @@ test('ASF requests preserve account order, permissions, empty-account skipping, 
     sendPrivilegedASFRequest: (
       interaction: { user: { id: string } },
       command: string,
-      options: { args: string; numberExtraArgs?: number },
+      options: { args: string; numberExtraArgs?: number; target?: string },
     ) => Promise<string>;
   };
   const asf = loadModule(
@@ -165,6 +168,7 @@ test('ASF requests preserve account order, permissions, empty-account skipping, 
     },
     {
       AbortSignal,
+      Date: { now: () => now },
       Error,
       fetch: async (_url: string, options: { body: string }) => {
         assert.equal(active, 0, 'Requests must not overlap');
@@ -173,12 +177,19 @@ test('ASF requests preserve account order, permissions, empty-account skipping, 
           Command: string;
         };
         requests.push(command);
+        now += requestDuration;
         await Promise.resolve();
         active--;
         if (failure !== undefined && command.includes(' a')) {
           throw failure;
         }
-        return { json: () => Promise.resolve({ Result: command }), ok: true };
+        return {
+          json: () =>
+            bodyFailure === undefined
+              ? Promise.resolve({ Result: command })
+              : Promise.reject(bodyFailure),
+          ok: true,
+        };
       },
     },
   ) as AsfModule;
@@ -220,6 +231,78 @@ test('ASF requests preserve account order, permissions, empty-account skipping, 
     (error: unknown) => asf.getErrorMessage(error) === 'asfTimeout',
   );
   assert.equal(asf.getErrorMessage(new Error('internal detail')), 'error');
+
+  failure = undefined;
+  bodyFailure = new DOMException('timed out', 'TimeoutError');
+  assert.equal(
+    await asf.sendPrivilegedASFRequest(interaction, 'status', { args: 'a' }),
+    '<a> asfTimeout',
+    'A stalled response body is a timeout too',
+  );
+  bodyFailure = new SyntaxError('invalid JSON');
+  assert.equal(
+    await asf.sendPrivilegedASFRequest(interaction, 'status', { args: 'a' }),
+    '<a> error',
+  );
+
+  bodyFailure = undefined;
+  requestDuration = 12 * 60_000;
+  assert.equal(
+    await asf.sendPrivilegedASFRequest(interaction, 'status', { args: 'a,b' }),
+    'status a\n<b> notAttempted',
+    'No request may start too late for its reply to be delivered',
+  );
+});
+
+test('transfer targets are checked against current permissions for every request', async () => {
+  const requests: string[] = [];
+  const permissions = { user: ['a', 'b', 'Main Bot'] };
+  type AsfModule = {
+    sendPrivilegedASFRequest: (
+      interaction: { user: { id: string } },
+      command: string,
+      options: { args: string; numberExtraArgs: number; target: string },
+    ) => Promise<string>;
+  };
+  const { sendPrivilegedASFRequest } = loadModule(
+    'asf',
+    {
+      '../types/AsfResponse.js': {
+        asfResponseSchema: { parse: (value: unknown) => value },
+      },
+      './config.js': {
+        configuration: (key: string) =>
+          key === 'ASFPermissions' ? permissions : 'unused',
+        getASFURL: () => 'offline',
+      },
+      './logger.js': { logger: { error() {} } },
+      './strings.js': { getString: (key: string) => key },
+      'node:util': { inspect },
+    },
+    {
+      AbortSignal,
+      fetch: (_url: string, options: { body: string }) => {
+        const { Command: command } = JSON.parse(options.body) as {
+          Command: string;
+        };
+        requests.push(command);
+        permissions.user = ['a', 'b'];
+        return Promise.resolve({
+          json: () => Promise.resolve({ Result: 'sent' }),
+          ok: true,
+        });
+      },
+    },
+  ) as AsfModule;
+  assert.equal(
+    await sendPrivilegedASFRequest({ user: { id: 'user' } }, 'transfer^', {
+      args: 'a,b 753 6',
+      numberExtraArgs: 2,
+      target: 'main bot',
+    }),
+    'sent\n<main bot> noBotPermission',
+  );
+  assert.deepEqual(requests, ['transfer^ a 753 6 Main Bot']);
 });
 
 test('websocket pump drains batches sequentially, isolates channel failures, and retains delays', async () => {
@@ -408,60 +491,50 @@ test('ASF URLs keep the configured transport security', () => {
   assert.deepEqual(loadURLs('ws://asf:1242'), plain);
   assert.deepEqual(loadURLs('https://asf:1242'), secure);
   assert.deepEqual(loadURLs('wss://asf:1242'), secure);
+  assert.deepEqual(loadURLs('HTTPS://asf:1242'), secure);
   /* eslint-enable sonarjs/no-clear-text-protocols -- End of the scheme assertions. */
 });
 
-test('transfer accepts a bot name and requires permission for the target', async () => {
+test('transfer accepts a bot name and passes it on as the checked target', async () => {
   const requests: unknown[] = [];
-  const replies: string[] = [];
   type TransferModule = {
     data: SlashCommandBuilder;
     execute: (interaction: unknown) => Promise<void>;
   };
   const { data, execute } = loadModule('transfer', {
     '../utils/asf.js': {
-      resolveAccount: (user: string, account: string) =>
-        user === 'user' && account === 'MAIN' ? 'main' : undefined,
       sendPrivilegedASFRequest: (
         _interaction: unknown,
         command: string,
-        options: { args: string; numberExtraArgs: number },
+        options: { args: string; numberExtraArgs: number; target: string },
       ) => {
-        requests.push([command, options.args, options.numberExtraArgs]);
+        requests.push([
+          command,
+          options.args,
+          options.numberExtraArgs,
+          options.target,
+        ]);
         return Promise.resolve('');
       },
     },
-    '../utils/printing.js': {
-      longReplyToInteraction: (_interaction: unknown, message: string) => {
-        replies.push(message);
-        return Promise.resolve();
-      },
-    },
-    '../utils/strings.js': {
-      getDescription: (key: string) => key,
-      getString: (key: string) => key,
-    },
+    '../utils/printing.js': { longReplyToInteraction: () => Promise.resolve() },
+    '../utils/strings.js': { getDescription: (key: string) => key },
     'discord.js': { SlashCommandBuilder },
   }) as TransferModule;
   const target = data.toJSON().options?.find(({ name }) => name === 'target');
   assert.equal(target?.type, ApplicationCommandOptionType.String);
-  const transferTo = (bot: string) =>
-    execute({
-      options: {
-        getInteger: (name: string) => (name === 'app' ? 753 : 6),
-        getString: (name: string) => (name === 'target' ? bot : 'a,b'),
-      },
-      user: { id: 'user' },
-    });
-  await transferTo('denied');
-  assert.deepEqual(requests, []);
-  assert.deepEqual(replies, ['<denied> noBotPermission']);
-  await transferTo('MAIN');
-  assert.deepEqual(requests, [['transfer^', 'a,b 753 6 main', 3]]);
+  await execute({
+    options: {
+      getInteger: (name: string) => (name === 'app' ? 753 : 6),
+      getString: (name: string) => (name === 'target' ? 'main' : 'a,b'),
+    },
+  });
+  assert.deepEqual(requests, [['transfer^', 'a,b 753 6', 2, 'main']]);
 });
 
 test('simple commands return every line of a multi-bot response', async () => {
   const replies: string[] = [];
+  const requests: unknown[] = [];
   const response = '<a> 1\n<b> 2\n<c> 3';
   type FactoryModule = {
     createSimpleASFCommand: (name: string) => {
@@ -469,7 +542,16 @@ test('simple commands return every line of a multi-bot response', async () => {
     };
   };
   const { createSimpleASFCommand } = loadModule('commandFactory', {
-    './asf.js': { sendPrivilegedASFRequest: () => Promise.resolve(response) },
+    './asf.js': {
+      sendPrivilegedASFRequest: (
+        _interaction: unknown,
+        command: string,
+        options: { args: string },
+      ) => {
+        requests.push([command, options.args]);
+        return Promise.resolve(response);
+      },
+    },
     './printing.js': {
       longReplyToInteraction: (_interaction: unknown, message: string) => {
         replies.push(message);
@@ -482,6 +564,7 @@ test('simple commands return every line of a multi-bot response', async () => {
   await createSimpleASFCommand('2fa').execute({
     options: { getString: () => 'ASF' },
   });
+  assert.deepEqual(requests, [['2fa', 'ASF']]);
   assert.deepEqual(replies, [response]);
 });
 
@@ -503,7 +586,7 @@ test('oa only lists accounts the user may access', async () => {
     },
     '../utils/printing.js': {
       longReplyToInteraction: (_interaction: unknown, message: string) => {
-        replies.push(message.replaceAll('\r', ''));
+        replies.push(message);
         return Promise.resolve();
       },
     },

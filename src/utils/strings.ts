@@ -6,6 +6,7 @@ const strings: Record<string, string> = {
     'An error occurred while executing the command. Perhaps you should report it.',
   noBotPermission: 'You do not have permission to use that bot.',
   noCommandPermission: 'You do not have permission to use that command.',
+  notAttempted: 'Not attempted, as the command took too long.',
   tooManyArguments: 'You have given too many arguments for the command.',
 };
 

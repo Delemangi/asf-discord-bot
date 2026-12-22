@@ -15,6 +15,7 @@ const cases: string[] = [
   'bots already own game',
 ];
 
+const lineBreakPattern = /\r?\n/u;
 const botNamePattern = /^<(?<bot>[^>]+)>/u;
 
 export const data = new SlashCommandBuilder()
@@ -28,7 +29,7 @@ export const execute = async (interaction: ChatInputCommandInteraction) => {
   const game = interaction.options.getString('game', true);
   const output = await sendASFRequest(interaction, commandName, game);
   const message = output
-    .split('\n')
+    .split(lineBreakPattern)
     .filter(
       (line) =>
         cases.every((value) => !line.includes(value)) &&

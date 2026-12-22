@@ -25,7 +25,7 @@ It's recommended, but not required to run this inside a Docker container.
 
 `docker compose up`
 
-The bot runs as the unprivileged `node` user (UID 1000). On Linux, make sure that user can read `config` and write to `logs`, including any existing log files: `sudo chown -R 1000:1000 logs`.
+The bot runs as the unprivileged `node` user (UID 1000). On Linux, make sure that user can read `config`, and create a `logs` folder it can write to before the first start: `mkdir -p logs && sudo chown -R 1000:1000 logs`.
 
 ASF's port 1242 is only published on `127.0.0.1`. Change the port mapping in the compose file if you need to reach it from other machines.
 

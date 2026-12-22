@@ -6,8 +6,8 @@ import { type Config, configSchema } from '../types/Config.js';
 
 const partialConfigSchema = configSchema.partial();
 type PartialConfig = Partial<Config>;
-const ASFProtocolPattern = /^(?:https?|wss?):\/\//u;
-const secureProtocolPattern = /^(?:https|wss):\/\//u;
+const ASFProtocolPattern = /^(?:https?|wss?):\/\//iu;
+const secureProtocolPattern = /^(?:https|wss):\/\//iu;
 
 const parseConfig = (data: unknown): PartialConfig => {
   const parsed = partialConfigSchema.parse(data);

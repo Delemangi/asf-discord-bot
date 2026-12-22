@@ -3,9 +3,9 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 
-import { resolveAccount, sendPrivilegedASFRequest } from '../utils/asf.js';
+import { sendPrivilegedASFRequest } from '../utils/asf.js';
 import { longReplyToInteraction } from '../utils/printing.js';
-import { getDescription, getString } from '../utils/strings.js';
+import { getDescription } from '../utils/strings.js';
 
 const commandName = 'transfer';
 
@@ -30,20 +30,10 @@ export const execute = async (interaction: ChatInputCommandInteraction) => {
   const app = interaction.options.getInteger('app', true);
   const context = interaction.options.getInteger('context', true);
   const target = interaction.options.getString('target', true);
-
-  const resolvedTarget = resolveAccount(interaction.user.id, target);
-
-  if (resolvedTarget === undefined) {
-    await longReplyToInteraction(
-      interaction,
-      `<${target}> ${getString('noBotPermission')}`,
-    );
-    return;
-  }
-
   const message = await sendPrivilegedASFRequest(interaction, 'transfer^', {
-    args: `${accounts} ${app} ${context} ${resolvedTarget}`,
-    numberExtraArgs: 3,
+    args: `${accounts} ${app} ${context}`,
+    numberExtraArgs: 2,
+    target,
   });
 
   await longReplyToInteraction(interaction, message);

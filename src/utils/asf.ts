@@ -14,6 +14,10 @@ const commandEndpoint = '/api/command';
 // time for slow ones such as redeeming many keys.
 const requestTimeout = 120_000;
 
+// Discord accepts replies for 15 minutes. Stop starting requests early enough
+// for the last one to time out and the collected output to be sent.
+const batchTimeout = 12 * 60_000;
+
 export const checkASFPermissions = (user: string, account = '') => {
   const permissions = configuration('ASFPermissions');
   const userPermissions = permissions[user] ?? [];
@@ -40,6 +44,19 @@ export const getErrorMessage = (error: unknown) =>
 const formatAccountMessage = (account: string, message: string) =>
   account === '' ? message : `<${account}> ${message}`;
 
+const getFailureString = (errorName: string) => {
+  switch (errorName) {
+    case 'SyntaxError':
+      return getString('error');
+
+    case 'TimeoutError':
+      return getString('asfTimeout');
+
+    default:
+      return getString('asfUnreachable');
+  }
+};
+
 export const sendASFRequest = async (
   interaction: ChatInputCommandInteraction,
   command: string,
@@ -57,15 +74,19 @@ export const sendASFRequest = async (
     signal: AbortSignal.timeout(requestTimeout),
   };
   let result: Response;
+  let body: unknown;
 
   try {
     result = await fetch(getASFURL('http', commandEndpoint), settings);
+    body = result.ok ? await result.json() : undefined;
   } catch (error) {
-    const isTimeout = error instanceof Error && error.name === 'TimeoutError';
-    const message = getString(isTimeout ? 'asfTimeout' : 'asfUnreachable');
+    const { cause, name } =
+      error instanceof Error ? error : new Error(String(error));
+    const message = getFailureString(name);
 
+    // The error message is not logged, as it can contain the ASF password.
     logger.error(
-      `${description} failed: ${message} ${error instanceof Error ? inspect(error.cause) : ''}`,
+      `${description} failed: ${message} ${cause === undefined ? name : inspect(cause)}`,
     );
     throw new ASFRequestError(message, { cause: error });
   }
@@ -78,26 +99,49 @@ export const sendASFRequest = async (
     throw new ASFRequestError(getString('error'));
   }
 
-  const json = asfResponseSchema.parse(await result.json());
-  return json.Result;
+  return asfResponseSchema.parse(body).Result;
+};
+
+type AccountRequestOptions = {
+  account: string;
+  deadline: number;
+  extraArgs: string[];
+  target: string | undefined;
 };
 
 const sendAccountRequest = async (
   interaction: ChatInputCommandInteraction,
   command: string,
-  { account, extraArgs }: { account: string; extraArgs: string[] },
+  { account, deadline, extraArgs, target }: AccountRequestOptions,
 ) => {
+  if (Date.now() >= deadline) {
+    return formatAccountMessage(account, getString('notAttempted'));
+  }
+
   const resolved = resolveAccount(interaction.user.id, account);
 
   if (resolved === undefined) {
     return formatAccountMessage(account, getString('noBotPermission'));
   }
 
+  const requestArgs = [resolved, ...extraArgs];
+
+  if (target !== undefined) {
+    // Checked for every request, as permissions can be reloaded mid-batch.
+    const resolvedTarget = resolveAccount(interaction.user.id, target);
+
+    if (resolvedTarget === undefined) {
+      return formatAccountMessage(target, getString('noBotPermission'));
+    }
+
+    requestArgs.push(resolvedTarget);
+  }
+
   try {
     return await sendASFRequest(
       interaction,
       command,
-      `${resolved} ${extraArgs.join(' ')}`.trim(),
+      requestArgs.join(' ').trim(),
     );
   } catch (error) {
     if (!(error instanceof ASFRequestError)) {
@@ -113,12 +157,13 @@ const sendAccountRequest = async (
 type PrivilegedRequestOptions = {
   args: string;
   numberExtraArgs?: number;
+  target?: string;
 };
 
 export const sendPrivilegedASFRequest = async (
   interaction: ChatInputCommandInteraction,
   command: string,
-  { args, numberExtraArgs = 0 }: PrivilegedRequestOptions,
+  { args, numberExtraArgs = 0, target }: PrivilegedRequestOptions,
 ) => {
   const [accounts, ...extraArgs] = args.split(' ');
 
@@ -131,6 +176,7 @@ export const sendPrivilegedASFRequest = async (
     return getString('tooManyArguments');
   }
 
+  const deadline = Date.now() + batchTimeout;
   const output: string[] = [];
 
   await Array.fromAsync(accounts.split(','), async (account) => {
@@ -140,7 +186,9 @@ export const sendPrivilegedASFRequest = async (
 
     const message = await sendAccountRequest(interaction, command, {
       account,
+      deadline,
       extraArgs,
+      target,
     });
 
     output.push(message);
