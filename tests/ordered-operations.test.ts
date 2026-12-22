@@ -9,7 +9,7 @@ import { z } from 'zod';
 
 import { asfResponseSchema } from '../src/types/AsfResponse.js';
 import { botsResponseSchema } from '../src/types/BotsResponse.js';
-import { configSchema } from '../src/types/Config.js';
+import { ASFProtocolPattern, configSchema } from '../src/types/Config.js';
 
 const sources = {
   asf: readFileSync('src/utils/asf.ts', 'utf8'),
@@ -18,6 +18,7 @@ const sources = {
   commandFactory: readFileSync('src/utils/commandFactory.ts', 'utf8'),
   config: readFileSync('src/utils/config.ts', 'utf8'),
   interactions: readFileSync('src/utils/interactions.ts', 'utf8'),
+  load: readFileSync('src/commands/load.ts', 'utf8'),
   oa: readFileSync('src/commands/oa.ts', 'utf8'),
   owns: readFileSync('src/commands/owns.ts', 'utf8'),
   printing: readFileSync('src/utils/printing.ts', 'utf8'),
@@ -583,7 +584,7 @@ const loadURLs = (address: string) => {
     getASFURL: (protocol: 'http' | 'ws', endpoint: string) => string;
   };
   const { getASFURL } = loadModule('config', {
-    '../types/Config.js': { configSchema },
+    '../types/Config.js': { ASFProtocolPattern, configSchema },
     'node:fs': {
       readFileSync: (path: string) =>
         path.endsWith('config.json') ? JSON.stringify({ ASF: address }) : '{}',
@@ -605,6 +606,82 @@ test('ASF URLs keep the configured transport security', () => {
   assert.deepEqual(loadURLs('wss://asf:1242'), secure);
   assert.deepEqual(loadURLs('HTTPS://asf:1242'), secure);
   /* eslint-enable sonarjs/no-clear-text-protocols -- End of the scheme assertions. */
+});
+
+const invalidAddressPattern = /Invalid ASF address/u;
+
+test('invalid ASF addresses are rejected', () => {
+  for (const address of [
+    '',
+    'https://',
+    'asf:port',
+    'asf:1242#a',
+    '/asf',
+    'asf?a',
+    'user:password@asf',
+    'file://asf',
+    'https://https://asf',
+    'https:/asf',
+  ]) {
+    assert.throws(() => loadURLs(address), invalidAddressPattern, address);
+  }
+
+  for (const address of ['asf', '127.0.0.1:1242', '[::1]:1242', 'asf/path']) {
+    assert.equal(loadURLs(address).length, 2);
+  }
+});
+
+test('load keeps the connection and explains when the settings are invalid', async () => {
+  const events: string[] = [];
+  const record = (event: string) => {
+    events.push(event);
+  };
+  let isInvalid = true;
+  type LoadModule = { execute: (interaction: unknown) => Promise<void> };
+  const { execute } = loadModule('load', {
+    '../utils/bots.js': {
+      clearBotNames: () => {
+        record('clear');
+      },
+    },
+    '../utils/config.js': {
+      configuration: () => ['admin'],
+      reloadConfig: () =>
+        isInvalid ? Promise.reject(new Error('invalid')) : Promise.resolve(),
+    },
+    '../utils/logger.js': {
+      logger: {
+        error: () => {
+          record('log');
+        },
+      },
+    },
+    '../utils/printing.js': {
+      shortReplyToInteraction: (_interaction: unknown, message: string) => {
+        events.push(message);
+        return Promise.resolve();
+      },
+    },
+    '../utils/strings.js': {
+      getDescription: (key: string) => key,
+      getString: (key: string) => key,
+    },
+    '../utils/ws.js': {
+      refreshWS: () => {
+        record('refresh');
+      },
+    },
+    'discord.js': { SlashCommandBuilder },
+  }) as LoadModule;
+  await execute({ user: { id: 'admin' } });
+  assert.deepEqual(events.splice(0), ['log', 'invalidConfig']);
+  isInvalid = false;
+  await execute({ user: { id: 'admin' } });
+  assert.deepEqual(events, [
+    'clear',
+    'refresh',
+    'Settings have been reloaded.',
+  ]);
 });
 
 test('transfer accepts a bot name and passes it on as the checked target', async () => {

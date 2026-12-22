@@ -5,6 +5,7 @@ import {
 
 import { clearBotNames } from '../utils/bots.js';
 import { configuration, reloadConfig } from '../utils/config.js';
+import { logger } from '../utils/logger.js';
 import { shortReplyToInteraction } from '../utils/printing.js';
 import { getDescription, getString } from '../utils/strings.js';
 import { refreshWS } from '../utils/ws.js';
@@ -24,7 +25,14 @@ export const execute = async (interaction: ChatInputCommandInteraction) => {
     return;
   }
 
-  await reloadConfig();
+  try {
+    await reloadConfig();
+  } catch (error) {
+    logger.error(`Failed to reload the settings: ${error}`);
+    await shortReplyToInteraction(interaction, getString('invalidConfig'));
+    return;
+  }
+
   clearBotNames();
   refreshWS();
   await shortReplyToInteraction(interaction, 'Settings have been reloaded.');
