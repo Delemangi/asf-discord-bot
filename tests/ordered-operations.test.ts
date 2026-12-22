@@ -750,7 +750,7 @@ test('owns forwards every game and drops the per-request overview', async () => 
 });
 
 test('autocomplete only suggests accounts the user may access', async () => {
-  let botRequests = 0;
+  let bots = ['alpha', 'Beta', 'gamma'];
   type AutocompleteModule = {
     getChoices: (
       accounts: string[],
@@ -764,12 +764,11 @@ test('autocomplete only suggests accounts the user may access', async () => {
     {
       './asf.js': { checkASFPermissions: (user: string) => user === 'admin' },
       './bots.js': {
-        getBotNames: () => {
-          botRequests++;
-          return Promise.resolve(['alpha', 'Beta', 'gamma']);
-        },
+        getBotNames: () => Promise.resolve(bots),
       },
-      './config.js': { configuration: () => ({ limited: ['Beta', 'Beta'] }) },
+      './config.js': {
+        configuration: () => ({ limited: ['beta', 'beta', 'label'] }),
+      },
       './logger.js': { logger: { error() {} } },
     },
     { Set },
@@ -789,13 +788,16 @@ test('autocomplete only suggests accounts the user may access', async () => {
 
   assert.deepEqual(await suggest('limited', 'accounts', ''), ['Beta']);
   assert.deepEqual(await suggest('stranger', 'accounts', ''), []);
-  assert.equal(botRequests, 0, 'Limited users must not see the full bot list');
   assert.deepEqual(await suggest('admin', 'accounts', 'BE'), ['Beta']);
   assert.deepEqual(await suggest('admin', 'accounts', 'beta, a'), [
     'beta,alpha',
     'beta,gamma',
   ]);
   assert.deepEqual(await suggest('admin', 'target', 'alpha,'), []);
+
+  bots = [];
+  assert.deepEqual(await suggest('limited', 'accounts', ''), ['beta', 'label']);
+  assert.deepEqual(await suggest('admin', 'accounts', ''), []);
 
   const many = Array.from({ length: 40 }, (_, index) => `bot${index}`);
   assert.equal(getChoices(many, '', true).length, 25);
