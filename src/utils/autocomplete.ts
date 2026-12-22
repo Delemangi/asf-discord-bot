@@ -33,7 +33,8 @@ export const getChoices = (
     : { prefix: '', query: value };
   const search = query.trim().toLowerCase();
   const selected = new Set(prefix.toLowerCase().split(','));
-  const matches = accounts.filter((account) => {
+  // Overlapping groups can grant the same account more than once.
+  const matches = [...new Set(accounts)].filter((account) => {
     const name = account.toLowerCase();
 
     return name.includes(search) && !selected.has(name);

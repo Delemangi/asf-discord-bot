@@ -730,7 +730,7 @@ test('autocomplete only suggests accounts the user may access', async () => {
           return Promise.resolve(['alpha', 'Beta', 'gamma']);
         },
       },
-      './config.js': { configuration: () => ({ limited: ['Beta'] }) },
+      './config.js': { configuration: () => ({ limited: ['Beta', 'Beta'] }) },
       './logger.js': { logger: { error() {} } },
     },
     { Set },
