@@ -1,13 +1,24 @@
 import { client } from './utils/client.js';
-import { getCommand } from './utils/commands.js';
 import { configuration } from './utils/config.js';
+import { handleInteraction } from './utils/interactions.js';
 import { logger } from './utils/logger.js';
-import { longReplyToInteraction } from './utils/printing.js';
-import { getString } from './utils/strings.js';
 import { validate } from './utils/validation.js';
 import { initializeWS, sendASFLogs } from './utils/ws.js';
 
 validate();
+
+client.on('error', (error) => {
+  logger.error(`Discord client error: ${error.message}`);
+});
+
+client.on('interactionCreate', handleInteraction);
+
+client.once('clientReady', () => {
+  initializeWS();
+  void sendASFLogs();
+
+  logger.info('Bot is ready');
+});
 
 try {
   await client.login(configuration('token'));
@@ -15,41 +26,7 @@ try {
   logger.info('Bot logged in');
 } catch (error) {
   logger.error(`Bot failed to log in: ${error}`);
+
+  process.exitCode = 1;
+  await client.destroy();
 }
-
-client.on('interactionCreate', async (interaction) => {
-  if (!interaction.isChatInputCommand()) {
-    return;
-  }
-
-  const command = await getCommand(interaction.commandName);
-
-  if (command === undefined) {
-    logger.error(`No command found for ${interaction.commandName}`);
-    return;
-  }
-
-  logger.info(
-    interaction.channel?.isDMBased()
-      ? `${interaction.user.tag}: ${interaction.toString()} [DM]`
-      : `${interaction.user.tag}: ${interaction.toString()} [${interaction.guild?.name}]`,
-  );
-
-  try {
-    await interaction.deferReply();
-    await command.execute(interaction);
-  } catch (error) {
-    await longReplyToInteraction(interaction, getString('error'));
-
-    logger.error(
-      `Failed to handle chat input interaction ${interaction.toString()}: ${error}`,
-    );
-  }
-});
-
-client.once('ready', () => {
-  initializeWS();
-  void sendASFLogs();
-
-  logger.info('Bot is ready');
-});

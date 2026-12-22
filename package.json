@@ -1,8 +1,6 @@
 {
   "dependencies": {
-    "discord-api-types": "^0.38.64",
     "discord.js": "^14.28.1",
-    "rimraf": "^6.1.5",
     "winston": "^3.19.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
@@ -12,6 +10,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "eslint-config-imperium": "^5.2.0",
+    "rimraf": "^6.1.5",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   },
@@ -21,7 +20,9 @@
   "scripts": {
     "build": "npm run clean && node esbuild.config.js",
     "clean": "rimraf dist",
-    "dev": "node --watch --import=tsx src/index.ts",
+    "command:register": "node dist/scripts/register.js",
+    "command:unregister": "node dist/scripts/unregister.js",
+    "dev": "node --watch --import=tsx src/main.ts",
     "format": "eslint . --cache --fix",
     "lint": "tsc --noEmit && eslint . --cache",
     "start": "node dist/main.js",

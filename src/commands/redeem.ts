@@ -24,7 +24,7 @@ export const execute = async (interaction: ChatInputCommandInteraction) => {
   const keys = interaction.options.getString('keys', true);
   const message = await sendPrivilegedASFRequest(interaction, commandName, {
     args: `${accounts} ${keys}`,
-    numberExtraArgs: 2,
+    numberExtraArgs: Infinity,
   });
 
   await longReplyToInteraction(interaction, message);

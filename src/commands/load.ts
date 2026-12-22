@@ -6,6 +6,7 @@ import {
 import { configuration, reloadConfig } from '../utils/config.js';
 import { shortReplyToInteraction } from '../utils/printing.js';
 import { getDescription, getString } from '../utils/strings.js';
+import { refreshWS } from '../utils/ws.js';
 
 const commandName = 'load';
 
@@ -23,5 +24,6 @@ export const execute = async (interaction: ChatInputCommandInteraction) => {
   }
 
   await reloadConfig();
+  refreshWS();
   await shortReplyToInteraction(interaction, 'Settings have been reloaded.');
 };

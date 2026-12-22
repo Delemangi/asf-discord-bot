@@ -1,12 +1,22 @@
+import { ApplicationCommandOptionType, SlashCommandBuilder } from 'discord.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { inspect } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { z } from 'zod';
+
+import { configSchema } from '../src/types/Config.js';
 
 const sources = {
   asf: readFileSync('src/utils/asf.ts', 'utf8'),
+  commandFactory: readFileSync('src/utils/commandFactory.ts', 'utf8'),
+  config: readFileSync('src/utils/config.ts', 'utf8'),
+  interactions: readFileSync('src/utils/interactions.ts', 'utf8'),
+  oa: readFileSync('src/commands/oa.ts', 'utf8'),
   printing: readFileSync('src/utils/printing.ts', 'utf8'),
+  transfer: readFileSync('src/commands/transfer.ts', 'utf8'),
   ws: readFileSync('src/utils/ws.ts', 'utf8'),
 };
 
@@ -114,15 +124,22 @@ test('split replies and logs are sequential; first replies honor deferral and fa
   assert.deepEqual(events, [], 'No follow-up may run after a failed reply');
 });
 
-test('ASF requests preserve account order, permissions, empty-account skipping, and fail-fast errors', async () => {
+test('ASF requests preserve account order, permissions, empty-account skipping, and per-account errors', async () => {
   const requests: string[] = [];
   let active = 0;
-  let fail = false;
+  const logs: string[] = [];
+  let failure: Error | undefined;
   type AsfModule = {
+    getErrorMessage: (error: unknown) => string;
+    sendASFRequest: (
+      interaction: unknown,
+      command: string,
+      args: string,
+    ) => Promise<string>;
     sendPrivilegedASFRequest: (
       interaction: { user: { id: string } },
       command: string,
-      options: { args: string },
+      options: { args: string; numberExtraArgs?: number },
     ) => Promise<string>;
   };
   const asf = loadModule(
@@ -133,13 +150,22 @@ test('ASF requests preserve account order, permissions, empty-account skipping, 
       },
       './config.js': {
         configuration: (key: string) =>
-          key === 'ASFPermissions' ? { user: ['a', 'b'] } : 'unused',
-        getASFAddress: () => 'offline',
+          key === 'ASFPermissions' ? { user: ['a', 'b', 'Main'] } : 'unused',
+        getASFURL: () => 'offline',
       },
-      './logger.js': { logger: { error() {} } },
+      './logger.js': {
+        logger: {
+          error: (message: string) => {
+            logs.push(message);
+          },
+        },
+      },
       './strings.js': { getString: (key: string) => key },
+      'node:util': { inspect },
     },
     {
+      AbortSignal,
+      Error,
       fetch: async (_url: string, options: { body: string }) => {
         assert.equal(active, 0, 'Requests must not overlap');
         active++;
@@ -149,8 +175,8 @@ test('ASF requests preserve account order, permissions, empty-account skipping, 
         requests.push(command);
         await Promise.resolve();
         active--;
-        if (fail) {
-          throw new Error('request failed');
+        if (failure !== undefined && command.includes(' a')) {
+          throw failure;
         }
         return { json: () => Promise.resolve({ Result: command }), ok: true };
       },
@@ -165,12 +191,35 @@ test('ASF requests preserve account order, permissions, empty-account skipping, 
   );
   assert.deepEqual(requests, ['status a', 'status b']);
   requests.length = 0;
-  fail = true;
-  await assert.rejects(
-    asf.sendPrivilegedASFRequest(interaction, 'status', { args: 'a,b' }),
-    { message: 'request failed' },
+  assert.equal(
+    await asf.sendPrivilegedASFRequest(interaction, 'status', {
+      args: 'MAIN',
+    }),
+    'status Main',
+    'ASF must receive the configured spelling',
   );
-  assert.deepEqual(requests, ['status a']);
+  failure = new Error('fetch failed', { cause: new Error('ECONNREFUSED') });
+  assert.equal(
+    await asf.sendPrivilegedASFRequest(interaction, 'redeem', {
+      args: 'a,b SECRET-KEY',
+      numberExtraArgs: 1,
+    }),
+    '<a> asfUnreachable\nredeem b SECRET-KEY',
+  );
+  assert.deepEqual(requests, [
+    'status Main',
+    'redeem a SECRET-KEY',
+    'redeem b SECRET-KEY',
+  ]);
+  assert.ok(logs.some((line) => line.includes('ECONNREFUSED')));
+  assert.ok(logs.every((line) => !line.includes('SECRET-KEY')));
+
+  failure = new DOMException('timed out', 'TimeoutError');
+  await assert.rejects(
+    asf.sendASFRequest(interaction, 'oa', 'a'),
+    (error: unknown) => asf.getErrorMessage(error) === 'asfTimeout',
+  );
+  assert.equal(asf.getErrorMessage(new Error('internal detail')), 'error');
 });
 
 test('websocket pump drains batches sequentially, isolates channel failures, and retains delays', async () => {
@@ -181,10 +230,18 @@ test('websocket pump drains batches sequentially, isolates channel failures, and
     assert.ok(handler, `Missing websocket handler: ${name}`);
     handler(value);
   };
+  const errors: string[] = [];
   const stop = new Error('stop after two batches');
   let delays = 0;
+  let password = 'old';
+  let connections = 0;
+  let terminated = 0;
+  const terminate = () => {
+    terminated++;
+  };
   type WsModule = {
     initializeWS: () => void;
+    refreshWS: () => void;
     sendASFLogs: () => Promise<void>;
   };
   const ws = loadModule(
@@ -195,13 +252,14 @@ test('websocket pump drains batches sequentially, isolates channel failures, and
       },
       './config.js': {
         configuration: (key: string) =>
-          key === 'ASFLogChannels' ? ['first', 'second'] : 'unused',
-        getASFAddress: () => 'offline',
+          key === 'ASFLogChannels' ? ['first', 'second'] : password,
+        getASFURL: () => 'offline',
       },
       './logger.js': {
         logger: {
-          error: () => {
+          error: (message: string) => {
             events.push('error');
+            errors.push(message);
           },
         },
       },
@@ -225,8 +283,15 @@ test('websocket pump drains batches sequentially, isolates channel failures, and
           await Promise.resolve();
         },
       },
+      'node:util': { inspect },
       ws: {
         WebSocket: class {
+          terminate = terminate;
+
+          constructor() {
+            connections++;
+          }
+
           on(name: string, handler: (value: unknown) => void) {
             handlers.set(name, handler);
             return this;
@@ -236,6 +301,7 @@ test('websocket pump drains batches sequentially, isolates channel failures, and
     },
     {
       Buffer,
+      clearTimeout() {},
       Error,
       setTimeout: (_callback: unknown, ms: number) => {
         events.push(`reconnect:${ms}`);
@@ -257,5 +323,198 @@ test('websocket pump drains batches sequentially, isolates channel failures, and
     'error',
     'second:next',
     'delay:5000',
+  ]);
+
+  errors.length = 0;
+  assert.doesNotThrow(() => {
+    emit('message', Buffer.from('not json'));
+  });
+  emit('error', new Error('Unexpected server response: 401'));
+  assert.ok(errors[0]?.includes('invalid WS message'));
+  assert.ok(errors[1]?.includes('Unexpected server response: 401'));
+
+  ws.refreshWS();
+  assert.equal(connections, 1, 'Unchanged settings must keep the connection');
+  const closePrevious = handlers.get('close');
+  password = 'new';
+  ws.refreshWS();
+  assert.deepEqual([connections, terminated], [2, 1]);
+  events.length = 0;
+  closePrevious?.(1_006);
+  assert.deepEqual(events, [], 'A replaced connection must not reconnect');
+});
+
+test('a failed error reply is contained and the original error is logged first', async () => {
+  const errors: string[] = [];
+  type InteractionsModule = {
+    handleInteraction: (interaction: unknown) => Promise<void>;
+  };
+  const infos: string[] = [];
+  const { handleInteraction } = loadModule('interactions', {
+    './asf.js': { getErrorMessage: () => 'error' },
+    './commands.js': { getCommand: () => Promise.resolve({}) },
+    './logger.js': {
+      logger: {
+        error: (message: string) => {
+          errors.push(message);
+        },
+        info: (message: string) => {
+          infos.push(message);
+        },
+      },
+    },
+    './printing.js': {
+      longReplyToInteraction: () => Promise.reject(new Error('reply failed')),
+    },
+  }) as InteractionsModule;
+  const options: Record<string, string> = { accounts: 'a,b', keys: 'SECRET' };
+  await handleInteraction({
+    commandName: 'redeem',
+    deferReply: () => Promise.reject(new Error('Unknown interaction')),
+    isChatInputCommand: () => true,
+    options: { getString: (name: string) => options[name] ?? null },
+    toString: () => '/redeem accounts:a,b keys:SECRET',
+    user: { tag: 'user' },
+  });
+  assert.equal(errors.length, 2);
+  assert.ok(infos[0]?.includes('/redeem a,b'));
+  assert.ok([...infos, ...errors].every((line) => !line.includes('SECRET')));
+  assert.ok(errors[0]?.includes('Unknown interaction'));
+  assert.ok(errors[1]?.includes('reply failed'));
+});
+
+const loadURLs = (address: string) => {
+  type ConfigModule = {
+    getASFURL: (protocol: 'http' | 'ws', endpoint: string) => string;
+  };
+  const { getASFURL } = loadModule('config', {
+    '../types/Config.js': { configSchema },
+    'node:fs': {
+      readFileSync: (path: string) =>
+        path.endsWith('config.json') ? JSON.stringify({ ASF: address }) : '{}',
+    },
+    'node:fs/promises': {},
+    zod: { z },
+  }) as ConfigModule;
+  return [getASFURL('http', '/api'), getASFURL('ws', '/api')];
+};
+
+test('ASF URLs keep the configured transport security', () => {
+  /* eslint-disable sonarjs/no-clear-text-protocols -- Plain and secure schemes are the behavior under test. */
+  const plain = ['http://asf:1242/api', 'ws://asf:1242/api'];
+  const secure = ['https://asf:1242/api', 'wss://asf:1242/api'];
+  assert.deepEqual(loadURLs('asf:1242'), plain);
+  assert.deepEqual(loadURLs('http://asf:1242'), plain);
+  assert.deepEqual(loadURLs('ws://asf:1242'), plain);
+  assert.deepEqual(loadURLs('https://asf:1242'), secure);
+  assert.deepEqual(loadURLs('wss://asf:1242'), secure);
+  /* eslint-enable sonarjs/no-clear-text-protocols -- End of the scheme assertions. */
+});
+
+test('transfer accepts a bot name and requires permission for the target', async () => {
+  const requests: unknown[] = [];
+  const replies: string[] = [];
+  type TransferModule = {
+    data: SlashCommandBuilder;
+    execute: (interaction: unknown) => Promise<void>;
+  };
+  const { data, execute } = loadModule('transfer', {
+    '../utils/asf.js': {
+      resolveAccount: (user: string, account: string) =>
+        user === 'user' && account === 'MAIN' ? 'main' : undefined,
+      sendPrivilegedASFRequest: (
+        _interaction: unknown,
+        command: string,
+        options: { args: string; numberExtraArgs: number },
+      ) => {
+        requests.push([command, options.args, options.numberExtraArgs]);
+        return Promise.resolve('');
+      },
+    },
+    '../utils/printing.js': {
+      longReplyToInteraction: (_interaction: unknown, message: string) => {
+        replies.push(message);
+        return Promise.resolve();
+      },
+    },
+    '../utils/strings.js': {
+      getDescription: (key: string) => key,
+      getString: (key: string) => key,
+    },
+    'discord.js': { SlashCommandBuilder },
+  }) as TransferModule;
+  const target = data.toJSON().options?.find(({ name }) => name === 'target');
+  assert.equal(target?.type, ApplicationCommandOptionType.String);
+  const transferTo = (bot: string) =>
+    execute({
+      options: {
+        getInteger: (name: string) => (name === 'app' ? 753 : 6),
+        getString: (name: string) => (name === 'target' ? bot : 'a,b'),
+      },
+      user: { id: 'user' },
+    });
+  await transferTo('denied');
+  assert.deepEqual(requests, []);
+  assert.deepEqual(replies, ['<denied> noBotPermission']);
+  await transferTo('MAIN');
+  assert.deepEqual(requests, [['transfer^', 'a,b 753 6 main', 3]]);
+});
+
+test('simple commands return every line of a multi-bot response', async () => {
+  const replies: string[] = [];
+  const response = '<a> 1\n<b> 2\n<c> 3';
+  type FactoryModule = {
+    createSimpleASFCommand: (name: string) => {
+      execute: (interaction: unknown) => Promise<void>;
+    };
+  };
+  const { createSimpleASFCommand } = loadModule('commandFactory', {
+    './asf.js': { sendPrivilegedASFRequest: () => Promise.resolve(response) },
+    './printing.js': {
+      longReplyToInteraction: (_interaction: unknown, message: string) => {
+        replies.push(message);
+        return Promise.resolve();
+      },
+    },
+    './strings.js': { getDescription: (key: string) => key },
+    'discord.js': { SlashCommandBuilder },
+  }) as FactoryModule;
+  await createSimpleASFCommand('2fa').execute({
+    options: { getString: () => 'ASF' },
+  });
+  assert.deepEqual(replies, [response]);
+});
+
+test('oa only lists accounts the user may access', async () => {
+  const replies: string[] = [];
+  type OaModule = { execute: (interaction: unknown) => Promise<void> };
+  const { execute } = loadModule('oa', {
+    '../utils/asf.js': {
+      checkASFPermissions: (user: string, account: string) =>
+        user === 'user' && account === 'a',
+      sendASFRequest: () =>
+        Promise.resolve(
+          [
+            '<a> Owned already: app/10 | Game',
+            '<b> Owned already: app/10 | Game',
+            '<ASF> 2/2 bots already own game app/10 | Game.',
+          ].join('\r\n'),
+        ),
+    },
+    '../utils/printing.js': {
+      longReplyToInteraction: (_interaction: unknown, message: string) => {
+        replies.push(message.replaceAll('\r', ''));
+        return Promise.resolve();
+      },
+    },
+    '../utils/strings.js': { getDescription: (key: string) => key },
+    'discord.js': { SlashCommandBuilder },
+  }) as OaModule;
+  await execute({
+    options: { getString: () => 'Game' },
+    user: { id: 'user' },
+  });
+  assert.deepEqual(replies, [
+    '<a> Owned already: app/10 | Game\n<ASF> Found 1 matches.',
   ]);
 });

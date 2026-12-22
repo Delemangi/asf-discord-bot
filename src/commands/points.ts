@@ -1,3 +1,3 @@
 import { createSimpleASFCommand } from '../utils/commandFactory.js';
 
-export const { data, execute } = createSimpleASFCommand('points', 'privileged');
+export const { data, execute } = createSimpleASFCommand('points');

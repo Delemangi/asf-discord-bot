@@ -7,6 +7,7 @@ import { type Config, configSchema } from '../types/Config.js';
 const partialConfigSchema = configSchema.partial();
 type PartialConfig = Partial<Config>;
 const ASFProtocolPattern = /^(?:https?|wss?):\/\//u;
+const secureProtocolPattern = /^(?:https|wss):\/\//u;
 
 const parseConfig = (data: unknown): PartialConfig => {
   const parsed = partialConfigSchema.parse(data);
@@ -29,7 +30,6 @@ const defaultConfig: Config = {
   ASFLogChannels: [],
   ASFPassword: '',
   ASFPermissions: {},
-  mails: [],
   token: '',
 };
 const configState: { current: PartialConfig } = { current: {} };
@@ -37,8 +37,14 @@ const configState: { current: PartialConfig } = { current: {} };
 export const configuration = <T extends keyof Config>(property: T): Config[T] =>
   configState.current[property] ?? defaultConfig[property];
 
-export const getASFAddress = () =>
-  configuration('ASF').replace(ASFProtocolPattern, '');
+export const getASFURL = (protocol: 'http' | 'ws', endpoint: string) => {
+  const address = configuration('ASF');
+  const scheme = secureProtocolPattern.test(address)
+    ? `${protocol}s`
+    : protocol;
+
+  return `${scheme}://${address.replace(ASFProtocolPattern, '')}${endpoint}`;
+};
 
 const groupsSchema = z.record(z.string(), z.array(z.string()));
 

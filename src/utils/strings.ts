@@ -1,8 +1,9 @@
 const strings: Record<string, string> = {
+  asfTimeout: 'ASF did not respond in time.',
+  asfUnreachable: 'ASF is unreachable.',
   emptyMessage: 'Received an empty message. Perhaps you should report it.',
   error:
     'An error occurred while executing the command. Perhaps you should report it.',
-  invalidChannel: 'You cannot run that command in this channel.',
   noBotPermission: 'You do not have permission to use that bot.',
   noCommandPermission: 'You do not have permission to use that command.',
   tooManyArguments: 'You have given too many arguments for the command.',
@@ -34,7 +35,6 @@ const descriptions: Record<string, string> = {
   status: 'Get status of bots',
   stop: 'Stop bots',
   transfer: 'Transfer items between bots',
-  unpack: 'Unpack boosters on bots',
 };
 
 export const getString = (name: string) =>

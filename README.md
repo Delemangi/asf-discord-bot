@@ -17,12 +17,17 @@ It's recommended, but not required to run this inside a Docker container.
 
 1. Clone the repository: `git@github.com:Delemangi/asf-discord-bot.git`
 2. Install the dependencies: `npm i`
+3. Build the bot: `npm run build`
 
 ## Running
 
 ### Running (Docker)
 
 `docker compose up`
+
+The bot runs as the unprivileged `node` user (UID 1000). On Linux, make sure that user can read `config` and write to `logs`, including any existing log files: `sudo chown -R 1000:1000 logs`.
+
+ASF's port 1242 is only published on `127.0.0.1`. Change the port mapping in the compose file if you need to reach it from other machines.
 
 ### Running (Normal)
 
@@ -51,8 +56,7 @@ Example for `config.json`:
   "ASFPermissions": {},
   "admins": [],
   "applicationID": "",
-  "mails": [],
-  "token": "",
+  "token": ""
 }
 ```
 
@@ -68,23 +72,7 @@ The `ASFLogChannels` property should be a list of IDs of channels where the bot 
 
 The `ASFPermissions` property should be an object whose keys are user IDs and values are lists of accounts or groups of accounts. See `groups.json` for more information.
 
-The `mails` property is used for obtaining Steam Guard codes for accounts that do not have 2FA. There can be multiple. Example:
-
 The `admins` property is a list of IDs of users who will be able to execute important commands.
-
-```json
-{
-  ...
-  "mails": [
-    {
-      "folder": "Inbox",
-      "host": "imap.gmail.com",
-      "password": "password12345",
-      "user": "example@gmail.com"
-    }
-  ]
-}
-```
 
 ### `groups.json`
 

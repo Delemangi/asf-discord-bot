@@ -69,21 +69,6 @@ export const longReplyToInteraction = async (
   });
 };
 
-export const normalReplyToInteraction = async (
-  interaction: ChatInputCommandInteraction,
-  message: string,
-) => {
-  const text = message === '' ? getString('emptyMessage') : message;
-
-  if (message === '') {
-    logger.warn(`Received an empty response for interaction ${interaction.id}`);
-  }
-
-  await (interaction.deferred
-    ? interaction.editReply(text)
-    : interaction.reply(text));
-};
-
 export const shortReplyToInteraction = async (
   interaction: ChatInputCommandInteraction,
   message: string,
