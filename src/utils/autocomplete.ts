@@ -8,7 +8,7 @@ import { logger } from './logger.js';
 const maxChoices = 25;
 const maxChoiceLength = 100;
 
-const getAccounts = async (user: string) =>
+const getAccounts = (user: string) =>
   checkASFPermissions(user)
     ? getBotNames()
     : (configuration('ASFPermissions')[user] ?? []);

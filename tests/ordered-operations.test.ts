@@ -677,8 +677,8 @@ test('owns forwards every game and drops the per-request overview', async () => 
   const replies: string[] = [];
   const requests: unknown[] = [];
   type OwnsModule = { execute: (interaction: unknown) => Promise<void> };
-  const { execute } = loadModule('owns', {
-    '../utils/asf.js': {
+  const commandFactory = loadModule('commandFactory', {
+    './asf.js': {
       sendPrivilegedASFRequest: (
         _interaction: unknown,
         command: string,
@@ -690,14 +690,17 @@ test('owns forwards every game and drops the per-request overview', async () => 
         );
       },
     },
-    '../utils/printing.js': {
+    './printing.js': {
       longReplyToInteraction: (_interaction: unknown, message: string) => {
         replies.push(message);
         return Promise.resolve();
       },
     },
-    '../utils/strings.js': { getDescription: (key: string) => key },
+    './strings.js': { getDescription: (key: string) => key },
     'discord.js': { SlashCommandBuilder },
+  });
+  const { execute } = loadModule('owns', {
+    '../utils/commandFactory.js': commandFactory,
   }) as OwnsModule;
   await execute({
     options: {
