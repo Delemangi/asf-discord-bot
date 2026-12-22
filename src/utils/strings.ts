@@ -1,4 +1,7 @@
 const strings: Record<string, string> = {
+  asfNoResult: 'ASF returned no result.',
+  asfRejected:
+    'ASF rejected the password of the bot, or has temporarily blocked it.',
   asfTimeout: 'ASF did not respond in time.',
   asfUnreachable: 'ASF is unreachable.',
   emptyMessage: 'Received an empty message. Perhaps you should report it.',
@@ -7,6 +10,7 @@ const strings: Record<string, string> = {
   noBotPermission: 'You do not have permission to use that bot.',
   noCommandPermission: 'You do not have permission to use that command.',
   notAttempted: 'Not attempted, as the command took too long.',
+  notAttemptedRejected: 'Not attempted, as ASF rejected the bot.',
   tooManyArguments: 'You have given too many arguments for the command.',
 };
 
