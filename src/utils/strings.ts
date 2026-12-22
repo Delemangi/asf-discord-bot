@@ -8,6 +8,8 @@ const strings: Record<string, string> = {
   emptyMessage: 'Received an empty message. Perhaps you should report it.',
   error:
     'An error occurred while executing the command. Perhaps you should report it.',
+  invalidConfig:
+    'The settings are invalid, so the previous ones are still used. Check the logs for details.',
   noBotPermission: 'You do not have permission to use that bot.',
   noCommandPermission: 'You do not have permission to use that command.',
   notAttempted: 'Not attempted, as the command took too long.',
