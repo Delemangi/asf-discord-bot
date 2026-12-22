@@ -9,6 +9,12 @@ permissions:
   packages: write
 
 jobs:
+  checks:
+    if: github.actor != 'dependabot[bot]'
+    uses: ./.github/workflows/lint.yaml
+    secrets: inherit
+
   docker:
+    needs: checks
     uses: Delemangi/.github/.github/workflows/docker.yaml@main
     secrets: inherit
