@@ -8,10 +8,24 @@ import { logger } from './logger.js';
 const maxChoices = 25;
 const maxChoiceLength = 100;
 
-const getAccounts = (user: string) =>
-  checkASFPermissions(user)
-    ? getBotNames()
-    : (configuration('ASFPermissions')[user] ?? []);
+const getAccounts = async (user: string) => {
+  const bots = await getBotNames();
+
+  if (checkASFPermissions(user)) {
+    return bots;
+  }
+
+  const granted = configuration('ASFPermissions')[user] ?? [];
+
+  // The names cannot be checked if ASF is unavailable.
+  if (bots.length === 0) {
+    return granted;
+  }
+
+  const names = new Set(granted.map((account) => account.toLowerCase()));
+
+  return bots.filter((bot) => names.has(bot.toLowerCase()));
+};
 
 // Only the last account of a comma-separated list is completed.
 const splitList = (value: string) => {
