@@ -8,14 +8,18 @@ import ts from 'typescript';
 import { z } from 'zod';
 
 import { asfResponseSchema } from '../src/types/AsfResponse.js';
+import { botsResponseSchema } from '../src/types/BotsResponse.js';
 import { configSchema } from '../src/types/Config.js';
 
 const sources = {
   asf: readFileSync('src/utils/asf.ts', 'utf8'),
+  autocomplete: readFileSync('src/utils/autocomplete.ts', 'utf8'),
+  bots: readFileSync('src/utils/bots.ts', 'utf8'),
   commandFactory: readFileSync('src/utils/commandFactory.ts', 'utf8'),
   config: readFileSync('src/utils/config.ts', 'utf8'),
   interactions: readFileSync('src/utils/interactions.ts', 'utf8'),
   oa: readFileSync('src/commands/oa.ts', 'utf8'),
+  owns: readFileSync('src/commands/owns.ts', 'utf8'),
   printing: readFileSync('src/utils/printing.ts', 'utf8'),
   transfer: readFileSync('src/commands/transfer.ts', 'utf8'),
   ws: readFileSync('src/utils/ws.ts', 'utf8'),
@@ -541,6 +545,7 @@ test('a failed error reply is contained and the original error is logged first',
   const infos: string[] = [];
   const { handleInteraction } = loadModule('interactions', {
     './asf.js': { getErrorMessage: () => 'error' },
+    './autocomplete.js': {},
     './commands.js': { getCommand: () => Promise.resolve({}) },
     './logger.js': {
       logger: {
@@ -560,6 +565,7 @@ test('a failed error reply is contained and the original error is logged first',
   await handleInteraction({
     commandName: 'redeem',
     deferReply: () => Promise.reject(new Error('Unknown interaction')),
+    isAutocomplete: () => false,
     isChatInputCommand: () => true,
     options: { getString: (name: string) => options[name] ?? null },
     toString: () => '/redeem accounts:a,b keys:SECRET',
@@ -603,6 +609,7 @@ test('ASF URLs keep the configured transport security', () => {
 
 test('transfer accepts a bot name and passes it on as the checked target', async () => {
   const requests: unknown[] = [];
+  const replies: string[] = [];
   type TransferModule = {
     data: SlashCommandBuilder;
     execute: (interaction: unknown) => Promise<void>;
@@ -612,7 +619,7 @@ test('transfer accepts a bot name and passes it on as the checked target', async
       sendPrivilegedASFRequest: (
         _interaction: unknown,
         command: string,
-        options: { args: string; numberExtraArgs: number; target: string },
+        options: { args: string; numberExtraArgs?: number; target: string },
       ) => {
         requests.push([
           command,
@@ -623,19 +630,195 @@ test('transfer accepts a bot name and passes it on as the checked target', async
         return Promise.resolve('');
       },
     },
-    '../utils/printing.js': { longReplyToInteraction: () => Promise.resolve() },
-    '../utils/strings.js': { getDescription: (key: string) => key },
+    '../utils/printing.js': {
+      longReplyToInteraction: (_interaction: unknown, message: string) => {
+        replies.push(message);
+        return Promise.resolve();
+      },
+    },
+    '../utils/strings.js': {
+      getDescription: (key: string) => key,
+      getString: (key: string) => key,
+    },
     'discord.js': { SlashCommandBuilder },
   }) as TransferModule;
-  const target = data.toJSON().options?.find(({ name }) => name === 'target');
-  assert.equal(target?.type, ApplicationCommandOptionType.String);
+  assert.deepEqual(
+    data
+      .toJSON()
+      .options?.map(({ name, required, type }) => [name, required, type]),
+    [
+      ['accounts', true, ApplicationCommandOptionType.String],
+      ['target', true, ApplicationCommandOptionType.String],
+      ['app', false, ApplicationCommandOptionType.Integer],
+      ['context', false, ApplicationCommandOptionType.Integer],
+    ],
+  );
+  const transfer = (app: null | number, context: null | number) =>
+    execute({
+      options: {
+        getInteger: (name: string) => (name === 'app' ? app : context),
+        getString: (name: string) => (name === 'target' ? 'main' : 'a,b'),
+      },
+    });
+  await transfer(753, 6);
+  await transfer(null, null);
+  assert.deepEqual(requests, [
+    ['transfer^', 'a,b 753 6', 2, 'main'],
+    ['transfer', 'a,b', undefined, 'main'],
+  ]);
+  replies.length = 0;
+  await transfer(753, null);
+  await transfer(null, 6);
+  assert.deepEqual(replies, ['appWithoutContext', 'appWithoutContext']);
+  assert.equal(requests.length, 2, 'Incomplete input must not send anything');
+});
+
+test('owns forwards every game and drops the per-request overview', async () => {
+  const replies: string[] = [];
+  const requests: unknown[] = [];
+  type OwnsModule = { execute: (interaction: unknown) => Promise<void> };
+  const commandFactory = loadModule('commandFactory', {
+    './asf.js': {
+      sendPrivilegedASFRequest: (
+        _interaction: unknown,
+        command: string,
+        options: { args: string },
+      ) => {
+        requests.push([command, options.args]);
+        return Promise.resolve(
+          '<a> Owned already: app/10 | Game\r\n<ASF> 1/1 bots already own game app/10 | Game.\n<b> Not owned yet: app/10',
+        );
+      },
+    },
+    './printing.js': {
+      longReplyToInteraction: (_interaction: unknown, message: string) => {
+        replies.push(message);
+        return Promise.resolve();
+      },
+    },
+    './strings.js': { getDescription: (key: string) => key },
+    'discord.js': { SlashCommandBuilder },
+  });
+  const { execute } = loadModule('owns', {
+    '../utils/commandFactory.js': commandFactory,
+  }) as OwnsModule;
   await execute({
     options: {
-      getInteger: (name: string) => (name === 'app' ? 753 : 6),
-      getString: (name: string) => (name === 'target' ? 'main' : 'a,b'),
+      getString: (name: string) => (name === 'games' ? 'Some Game' : 'a,b'),
     },
   });
-  assert.deepEqual(requests, [['transfer^', 'a,b 753 6', 2, 'main']]);
+  assert.deepEqual(requests, [['owns', 'a,b Some Game']]);
+  assert.deepEqual(replies, [
+    '<a> Owned already: app/10 | Game\n<b> Not owned yet: app/10',
+  ]);
+});
+
+test('autocomplete only suggests accounts the user may access', async () => {
+  let botRequests = 0;
+  type AutocompleteModule = {
+    getChoices: (
+      accounts: string[],
+      value: string,
+      isList: boolean,
+    ) => string[];
+    handleAutocomplete: (interaction: unknown) => Promise<void>;
+  };
+  const { getChoices, handleAutocomplete } = loadModule(
+    'autocomplete',
+    {
+      './asf.js': { checkASFPermissions: (user: string) => user === 'admin' },
+      './bots.js': {
+        getBotNames: () => {
+          botRequests++;
+          return Promise.resolve(['alpha', 'Beta', 'gamma']);
+        },
+      },
+      './config.js': { configuration: () => ({ limited: ['Beta', 'Beta'] }) },
+      './logger.js': { logger: { error() {} } },
+    },
+    { Set },
+  ) as AutocompleteModule;
+  const suggest = async (user: string, name: string, value: string) => {
+    let choices: Array<{ value: string }> = [];
+    await handleAutocomplete({
+      options: { getFocused: () => ({ name, value }) },
+      respond: (response: Array<{ value: string }>) => {
+        choices = response;
+        return Promise.resolve();
+      },
+      user: { id: user },
+    });
+    return Array.from(choices, (choice) => choice.value);
+  };
+
+  assert.deepEqual(await suggest('limited', 'accounts', ''), ['Beta']);
+  assert.deepEqual(await suggest('stranger', 'accounts', ''), []);
+  assert.equal(botRequests, 0, 'Limited users must not see the full bot list');
+  assert.deepEqual(await suggest('admin', 'accounts', 'BE'), ['Beta']);
+  assert.deepEqual(await suggest('admin', 'accounts', 'beta, a'), [
+    'beta,alpha',
+    'beta,gamma',
+  ]);
+  assert.deepEqual(await suggest('admin', 'target', 'alpha,'), []);
+
+  const many = Array.from({ length: 40 }, (_, index) => `bot${index}`);
+  assert.equal(getChoices(many, '', true).length, 25);
+  assert.deepEqual([...getChoices(many, `${'x'.repeat(99)},`, true)], []);
+});
+
+test('bot names are cached, including failures, and rejections are cached longest', async () => {
+  let now = 1;
+  let requests = 0;
+  let response = { body: '{"Result":{"a":{},"b":{}}}', status: 200 };
+  type BotsModule = {
+    clearBotNames: () => void;
+    getBotNames: () => Promise<string[]>;
+  };
+  const { clearBotNames, getBotNames } = loadModule(
+    'bots',
+    {
+      '../types/BotsResponse.js': { botsResponseSchema },
+      './asf.js': { isRejected: (status: number) => status === 401 },
+      './config.js': {
+        configuration: () => 'unused',
+        getASFURL: () => 'offline',
+      },
+      './logger.js': { logger: { error() {} } },
+    },
+    {
+      AbortSignal,
+      Date: { now: () => now },
+      Error,
+      fetch: () => {
+        requests++;
+        return Promise.resolve(
+          new Response(response.body, { status: response.status }),
+        );
+      },
+      Object,
+    },
+  ) as BotsModule;
+
+  await Promise.all([getBotNames(), getBotNames()]);
+  assert.deepEqual(await getBotNames(), ['a', 'b']);
+  assert.equal(requests, 1);
+
+  response = { body: '', status: 401 };
+  now += 60_000;
+  const rejected = await getBotNames();
+  assert.equal(rejected.length, 0);
+  now += 29 * 60_000;
+  await getBotNames();
+  assert.equal(requests, 2, 'A rejected password must not be retried early');
+
+  response = { body: '', status: 500 };
+  clearBotNames();
+  await getBotNames();
+  await getBotNames();
+  assert.equal(requests, 3);
+  now += 60_000;
+  await getBotNames();
+  assert.equal(requests, 4);
 });
 
 test('simple commands return every line of a multi-bot response', async () => {
