@@ -930,6 +930,7 @@ test('oa groups the owners by game and reports unchecked accounts', async () => 
       [
         '<a> Owned already: app/10',
         '<b> Owned already: app/10 | Game | Two',
+        '<b> Owned already: app/10 | Game | Two',
         '<b> Owned already: sub/5',
         '<c> Not owned yet: app/10',
         '<denied> Owned already: app/10 | Game | Two',
@@ -946,6 +947,19 @@ test('oa groups the owners by game and reports unchecked accounts', async () => 
       '',
       '<ASF> Found 3 matches.',
       '<ASF> Accounts that are offline and were not checked: 1.',
+    ].join('\n'),
+  );
+  assert.equal(
+    await search(
+      Array.from(
+        { length: 1_000 },
+        (_, index) => `<a> Owned already: app/${index} | A long game name`,
+      ),
+      ['a'],
+    ),
+    [
+      '<ASF> There are too many matches to list. Use a more specific name or an app ID.',
+      '<ASF> Found 1000 matches.',
     ].join('\n'),
   );
   assert.equal(

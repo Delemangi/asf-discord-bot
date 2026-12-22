@@ -12,10 +12,14 @@ permissions:
 jobs:
   tsc:
     uses: Delemangi/.github/.github/workflows/tsc.yaml@main
+    with:
+      node-version: '26'
     secrets: inherit
 
   eslint:
     uses: Delemangi/.github/.github/workflows/eslint.yaml@main
+    with:
+      node-version: '26'
     secrets: inherit
 
   test:
@@ -29,7 +33,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          node-version: 26
           cache: npm
 
       - name: Install Dependencies
