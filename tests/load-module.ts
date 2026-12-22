@@ -14,6 +14,7 @@ const sources = {
   oa: readFileSync('src/commands/oa.ts', 'utf8'),
   owns: readFileSync('src/commands/owns.ts', 'utf8'),
   printing: readFileSync('src/utils/printing.ts', 'utf8'),
+  registration: readFileSync('src/utils/registration.ts', 'utf8'),
   transfer: readFileSync('src/commands/transfer.ts', 'utf8'),
   ws: readFileSync('src/utils/ws.ts', 'utf8'),
 };
