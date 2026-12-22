@@ -24,7 +24,7 @@ export const execute = async (interaction: ChatInputCommandInteraction) => {
   const apps = interaction.options.getString('apps', true);
   const output = await sendPrivilegedASFRequest(interaction, commandName, {
     args: `${accounts} ${apps}`,
-    numberExtraArgs: 2,
+    numberExtraArgs: Infinity,
   });
   const message = output
     .split('\n')

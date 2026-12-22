@@ -3,7 +3,7 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 
-import { sendASFRequest } from '../utils/asf.js';
+import { checkASFPermissions, sendASFRequest } from '../utils/asf.js';
 import { longReplyToInteraction } from '../utils/printing.js';
 import { getDescription } from '../utils/strings.js';
 
@@ -14,6 +14,9 @@ const cases: string[] = [
   'This bot instance is not connected!',
   'bots already own game',
 ];
+
+const lineBreakPattern = /\r?\n/u;
+const botNamePattern = /^<(?<bot>[^>]+)>/u;
 
 export const data = new SlashCommandBuilder()
   .setName(commandName)
@@ -26,12 +29,15 @@ export const execute = async (interaction: ChatInputCommandInteraction) => {
   const game = interaction.options.getString('game', true);
   const output = await sendASFRequest(interaction, commandName, game);
   const message = output
-    .split('\n')
+    .split(lineBreakPattern)
     .filter(
       (line) =>
         cases.every((value) => !line.includes(value)) &&
         line.includes('|') &&
-        line.length > 1,
+        checkASFPermissions(
+          interaction.user.id,
+          botNamePattern.exec(line)?.groups?.['bot'],
+        ),
     );
 
   message.push(

@@ -21,18 +21,19 @@ export const data = new SlashCommandBuilder()
   .addIntegerOption((option) =>
     option.setName('context').setDescription('Context').setRequired(true),
   )
-  .addIntegerOption((option) =>
-    option.setName('target').setDescription('Target').setRequired(true),
+  .addStringOption((option) =>
+    option.setName('target').setDescription('Target account').setRequired(true),
   );
 
 export const execute = async (interaction: ChatInputCommandInteraction) => {
   const accounts = interaction.options.getString('accounts', true);
   const app = interaction.options.getInteger('app', true);
   const context = interaction.options.getInteger('context', true);
-  const target = interaction.options.getInteger('target', true);
+  const target = interaction.options.getString('target', true);
   const message = await sendPrivilegedASFRequest(interaction, 'transfer^', {
-    args: `${accounts} ${app} ${context} ${target}`,
-    numberExtraArgs: 4,
+    args: `${accounts} ${app} ${context}`,
+    numberExtraArgs: 2,
+    target,
   });
 
   await longReplyToInteraction(interaction, message);

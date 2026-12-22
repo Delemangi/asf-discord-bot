@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-import { mailSchema } from './Mail.js';
-
 export const configSchema = z.object({
   admins: z.array(z.string()),
   applicationID: z.string(),
@@ -9,7 +7,6 @@ export const configSchema = z.object({
   ASFLogChannels: z.array(z.string()),
   ASFPassword: z.string(),
   ASFPermissions: z.record(z.string(), z.array(z.string())),
-  mails: z.array(mailSchema),
   token: z.string(),
 });
 

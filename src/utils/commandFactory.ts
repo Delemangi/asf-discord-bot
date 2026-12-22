@@ -3,16 +3,11 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 
-import { sendASFOrMailRequest, sendPrivilegedASFRequest } from './asf.js';
+import { sendPrivilegedASFRequest } from './asf.js';
 import { longReplyToInteraction } from './printing.js';
 import { getDescription } from './strings.js';
 
-type RequestType = 'asf-or-mail' | 'privileged';
-
-export const createSimpleASFCommand = (
-  commandName: string,
-  requestType: RequestType,
-) => {
+export const createSimpleASFCommand = (commandName: string) => {
   const data = new SlashCommandBuilder()
     .setName(commandName)
     .setDescription(getDescription(commandName))
@@ -22,12 +17,9 @@ export const createSimpleASFCommand = (
 
   const execute = async (interaction: ChatInputCommandInteraction) => {
     const accounts = interaction.options.getString('accounts', true);
-    const message =
-      requestType === 'asf-or-mail'
-        ? await sendASFOrMailRequest(interaction, commandName, accounts)
-        : await sendPrivilegedASFRequest(interaction, commandName, {
-            args: accounts,
-          });
+    const message = await sendPrivilegedASFRequest(interaction, commandName, {
+      args: accounts,
+    });
 
     await longReplyToInteraction(interaction, message);
   };

@@ -1,10 +1,9 @@
 name: Linter
 
 on:
-  push:
-    branches: [main, dev]
   pull_request:
     types: [opened, synchronize, reopened]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -18,3 +17,23 @@ jobs:
   eslint:
     uses: Delemangi/.github/.github/workflows/eslint.yaml@main
     secrets: inherit
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Run Tests
+        run: npm test
