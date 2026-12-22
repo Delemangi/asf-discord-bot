@@ -9,6 +9,7 @@ const sources = {
   bots: readFileSync('src/utils/bots.ts', 'utf8'),
   commandFactory: readFileSync('src/utils/commandFactory.ts', 'utf8'),
   config: readFileSync('src/utils/config.ts', 'utf8'),
+  confirmation: readFileSync('src/utils/confirmation.ts', 'utf8'),
   interactions: readFileSync('src/utils/interactions.ts', 'utf8'),
   load: readFileSync('src/commands/load.ts', 'utf8'),
   oa: readFileSync('src/commands/oa.ts', 'utf8'),

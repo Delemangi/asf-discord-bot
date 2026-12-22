@@ -5,6 +5,7 @@ import {
 } from 'discord.js';
 
 import { sendPrivilegedASFRequest } from './asf.js';
+import { confirmAction } from './confirmation.js';
 import { longReplyToInteraction } from './printing.js';
 import { getDescription } from './strings.js';
 
@@ -15,7 +16,10 @@ const addAccounts = (option: SlashCommandStringOption) =>
     .setRequired(true)
     .setAutocomplete(true);
 
-export const createSimpleASFCommand = (commandName: string) => {
+export const createSimpleASFCommand = (
+  commandName: string,
+  confirmation?: string,
+) => {
   const data = new SlashCommandBuilder()
     .setName(commandName)
     .setDescription(getDescription(commandName))
@@ -23,6 +27,14 @@ export const createSimpleASFCommand = (commandName: string) => {
 
   const execute = async (interaction: ChatInputCommandInteraction) => {
     const accounts = interaction.options.getString('accounts', true);
+
+    if (
+      confirmation !== undefined &&
+      !(await confirmAction(interaction, confirmation, accounts))
+    ) {
+      return;
+    }
+
     const message = await sendPrivilegedASFRequest(interaction, commandName, {
       args: accounts,
     });

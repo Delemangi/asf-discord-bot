@@ -662,6 +662,9 @@ test('transfer accepts a bot name and passes it on as the checked target', async
         return Promise.resolve('');
       },
     },
+    '../utils/confirmation.js': {
+      confirmAction: () => Promise.resolve(true),
+    },
     '../utils/printing.js': {
       longReplyToInteraction: (_interaction: unknown, message: string) => {
         replies.push(message);
@@ -722,6 +725,7 @@ test('owns forwards every game and drops the per-request overview', async () => 
         );
       },
     },
+    './confirmation.js': {},
     './printing.js': {
       longReplyToInteraction: (_interaction: unknown, message: string) => {
         replies.push(message);
@@ -873,6 +877,7 @@ test('simple commands return every line of a multi-bot response', async () => {
         return Promise.resolve(response);
       },
     },
+    './confirmation.js': {},
     './printing.js': {
       longReplyToInteraction: (_interaction: unknown, message: string) => {
         replies.push(message);
