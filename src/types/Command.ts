@@ -3,14 +3,10 @@ import {
   type ContextMenuCommandBuilder,
   type ContextMenuCommandInteraction,
   type SlashCommandBuilder,
-  type SlashCommandSubcommandGroupBuilder,
 } from 'discord.js';
 
 export type Command = {
-  data:
-    | ContextMenuCommandBuilder
-    | SlashCommandBuilder
-    | SlashCommandSubcommandGroupBuilder;
+  data: ContextMenuCommandBuilder | SlashCommandBuilder;
   execute: (
     interaction: ChatInputCommandInteraction | ContextMenuCommandInteraction,
   ) => Promise<void>;

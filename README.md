@@ -35,7 +35,7 @@ ASF's port 1242 is only published on `127.0.0.1`. Change the port mapping in the
 
 ### Note
 
-If it's your first run of the bot, or if you have just updated the bot, you should also run `npm run command:register` to register the application commands. Conversely, `npm run command:unregister` exists to remove all commands.
+The bot registers its application commands when it starts, if they have changed. You can also do it manually with `npm run command:register`. Conversely, `npm run command:unregister` removes all commands until the next start.
 
 ## Configuration
 
