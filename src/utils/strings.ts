@@ -10,6 +10,7 @@ const strings: Record<string, string> = {
   noBotPermission: 'You do not have permission to use that bot.',
   noCommandPermission: 'You do not have permission to use that command.',
   notAttempted: 'Not attempted, as the command took too long.',
+  notAttemptedRejected: 'Not attempted, as ASF rejected the bot.',
   tooManyArguments: 'You have given too many arguments for the command.',
 };
 

@@ -257,6 +257,7 @@ test('ASF requests preserve account order, permissions, empty-account skipping, 
 
 test('ASF rejections, error messages, and empty results are reported to the user', async () => {
   const logs: string[] = [];
+  let requests = 0;
   let response = new Response();
   type AsfModule = {
     executeASFCommand: (
@@ -289,7 +290,14 @@ test('ASF rejections, error messages, and empty results are reported to the user
       './strings.js': { getString: (key: string) => key },
       'node:util': { inspect },
     },
-    { AbortSignal, Error, fetch: () => Promise.resolve(response) },
+    {
+      AbortSignal,
+      Error,
+      fetch: () => {
+        requests++;
+        return Promise.resolve(response);
+      },
+    },
   ) as AsfModule;
   const interaction = { user: { id: 'user' } };
   const send = (body: string, status: number) => {
@@ -303,8 +311,17 @@ test('ASF rejections, error messages, and empty results are reported to the user
     await send('{"Message":"No bots are defined!","Success":false}', 400),
     '<a> No bots are defined!',
   );
+  assert.equal(await send('{"Message":"","Success":false}', 400), '<a> error');
   assert.equal(await send('<html>', 502), '<a> error');
   assert.ok(logs.at(-1)?.includes('502'));
+
+  requests = 0;
+  response = new Response('', { status: 401 });
+  assert.equal(
+    await sendPrivilegedASFRequest(interaction, 'status', { args: 'a,b,c' }),
+    '<a> asfRejected\n<b> notAttemptedRejected\n<c> notAttemptedRejected',
+  );
+  assert.equal(requests, 1, 'A rejected batch must not cause a lockout');
 
   const empty = '{"Message":"Failed!","Result":null,"Success":false}';
   assert.equal(await send(empty, 200), '<a> asfNoResult');

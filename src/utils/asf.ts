@@ -38,6 +38,10 @@ class ASFRequestError extends Error {
   override name = 'ASFRequestError';
 }
 
+class ASFRejectedError extends ASFRequestError {
+  override name = 'ASFRejectedError';
+}
+
 export const getErrorMessage = (error: unknown) =>
   error instanceof ASFRequestError ? error.message : getString('error');
 
@@ -112,12 +116,12 @@ export const sendASFRequest = async (
     );
 
     if (isRejected(result.status)) {
-      throw new ASFRequestError(getString('asfRejected'));
+      throw new ASFRejectedError(getString('asfRejected'));
     }
 
-    const { data } = asfResponseSchema.safeParse(body);
+    const message = asfResponseSchema.safeParse(body).data?.Message ?? '';
 
-    throw new ASFRequestError(data?.Message ?? getString('error'));
+    throw new ASFRequestError(message === '' ? getString('error') : message);
   }
 
   return asfResponseSchema.parse(body).Result ?? '';
@@ -125,17 +129,24 @@ export const sendASFRequest = async (
 
 type AccountRequestOptions = {
   account: string;
-  deadline: number;
+  batch: Batch;
   extraArgs: string[];
   target: string | undefined;
 };
 
+type Batch = { deadline: number; isRejected: boolean };
+
 const sendAccountRequest = async (
   interaction: ChatInputCommandInteraction,
   command: string,
-  { account, deadline, extraArgs, target }: AccountRequestOptions,
+  { account, batch, extraArgs, target }: AccountRequestOptions,
 ) => {
-  if (Date.now() >= deadline) {
+  // Every further attempt would bring the bot closer to being blocked by ASF.
+  if (batch.isRejected) {
+    return formatAccountMessage(account, getString('notAttemptedRejected'));
+  }
+
+  if (Date.now() >= batch.deadline) {
     return formatAccountMessage(account, getString('notAttempted'));
   }
 
@@ -169,6 +180,10 @@ const sendAccountRequest = async (
       ? formatAccountMessage(resolved, getString('asfNoResult'))
       : result;
   } catch (error) {
+    if (error instanceof ASFRejectedError) {
+      batch.isRejected = true;
+    }
+
     if (!(error instanceof ASFRequestError)) {
       logger.error(
         `The ASF request ${command} from interaction ${interaction.id} failed: ${error}`,
@@ -201,7 +216,10 @@ export const sendPrivilegedASFRequest = async (
     return getString('tooManyArguments');
   }
 
-  const deadline = Date.now() + batchTimeout;
+  const batch: Batch = {
+    deadline: Date.now() + batchTimeout,
+    isRejected: false,
+  };
   const output: string[] = [];
 
   await Array.fromAsync(accounts.split(','), async (account) => {
@@ -211,7 +229,7 @@ export const sendPrivilegedASFRequest = async (
 
     const message = await sendAccountRequest(interaction, command, {
       account,
-      deadline,
+      batch,
       extraArgs,
       target,
     });
