@@ -2,6 +2,7 @@ import { client } from './utils/client.js';
 import { configuration } from './utils/config.js';
 import { handleInteraction } from './utils/interactions.js';
 import { logger } from './utils/logger.js';
+import { registerCommands } from './utils/registration.js';
 import { validate } from './utils/validation.js';
 import { refreshWS, sendASFLogs } from './utils/ws.js';
 
@@ -13,9 +14,10 @@ client.on('error', (error) => {
 
 client.on('interactionCreate', handleInteraction);
 
-client.once('clientReady', () => {
+client.once('clientReady', (readyClient) => {
   refreshWS();
   void sendASFLogs();
+  void registerCommands(readyClient);
 
   logger.info('Bot is ready');
 });
