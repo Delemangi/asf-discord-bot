@@ -11,7 +11,7 @@
     "eslint": "^10.17.0",
     "eslint-config-imperium": "^5.3.1",
     "rimraf": "^6.1.7",
-    "tsx": "^4.23.16",
+    "tsx": "^4.23.18",
     "typescript": "~6.0.3"
   },
   "engines": {
